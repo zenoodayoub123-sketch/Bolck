@@ -34,13 +34,13 @@ func _ready():
 	env.background_color = Color("14162b")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.35
 	var world = WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 0.9
+	sun.light_energy = 0.75
 	sun.shadow_enabled = true
 	add_child(sun)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -152,9 +152,13 @@ func refresh():
 		n.queue_free()
 	for y in logic.SIZE:
 		for x in logic.SIZE:
-			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("2b2f55"))
+			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(1.0, 0.2, 1.0), Color("191c38"))
 			if logic.grid[y][x] != -1:
 				cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
+	# Raised walls between cells, so every empty cell reads as a 3D socket
+	for i in logic.SIZE + 1:
+		block(stage, Vector3(i, 0.12, logic.SIZE / 2.0), Vector3(0.08, 0.24, logic.SIZE + 0.08), Color("454c8f"))
+		block(stage, Vector3(logic.SIZE / 2.0, 0.12, i), Vector3(logic.SIZE + 0.08, 0.24, 0.08), Color("454c8f"))
 	for i in 3:
 		var p = pieces[i]
 		if p == null or i == drag:
