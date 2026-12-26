@@ -3,7 +3,8 @@ extends Node3D
 const Logic = preload("res://board_logic.gd")
 const SLOT_Y = 1040.0
 const LIFT = 160.0
-const COLORS = [Color("ff5c7a"), Color("ffb020"), Color("2ed6a1"), Color("3da9fc"), Color("a66cff")]
+const COLORS = [Color("ff5c7a"), Color("ffb020"), Color("2ed6a1"), Color("3da9fc"), Color("a66cff"), Color("ffffff")]
+const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
 
 var logic = Logic.new()
@@ -23,7 +24,14 @@ var over_label
 var energy_label
 var buttons = []
 var mode = -1
-const ABILITIES = [{"name": "HAMMER", "cost": 30, "radius": 0}, {"name": "BOMB", "cost": 60, "radius": 1}]
+enum {HAMMER, BOMB, LIGHTNING, SHUFFLE, RAINBOW}
+const ABILITIES = [
+	{"name": "HAMMER", "cost": 30},
+	{"name": "BOMB", "cost": 60},
+	{"name": "LIGHTNING", "cost": 80},
+	{"name": "SHUFFLE", "cost": 40},
+	{"name": "RAINBOW", "cost": 70}
+]
 
 func _ready():
 	randomize()
@@ -58,30 +66,78 @@ func _ready():
 	best_label = label(hud, "", 170, 28, Color("9aa0c3"))
 	over_label = label(hud, "", 500, 54, Color("ffb020"))
 	energy_label = label(hud, "", 1125, 26, Color("a66cff"))
-	for i in 2:
-		var b = label(hud, "", 1185, 32)
-		b.position.x = 60 + 320 * i
-		b.size = Vector2(280, 70)
+	for i in ABILITIES.size():
+		var top = i < 3
+		var width = 240 if top else 360
+		var b = label(hud, "", 1168 if top else 1224, 28)
+		b.position.x = width * (i if top else i - 3)
+		b.size = Vector2(width, 50)
 		buttons.append(b)
 	restart()
 
 func check_over():
-	over = logic.energy < ABILITIES[0].cost
-	for q in pieces:
-		if q != null and logic.fits_anywhere(q.shape):
-			over = false
+	over = logic.energy < ABILITIES[HAMMER].cost and not any_piece_fits()
 
 func use_ability():
-	var p = to_world(pointer, 0.6)
-	var a = ABILITIES[mode]
-	var removed = logic.blast(Vector2i(floori(p.x), floori(p.z)), a.radius, a.cost)
-	if removed.is_empty():
-		return
-	for cell in removed:
-		burst(cell, COLORS[removed[cell]])
-	beep(180, 0.3)
+	# Rainbow targets an empty socket; the others target the top of a cube
+	var p = to_world(pointer, 0.1 if mode == RAINBOW else 0.6)
+	var at = Vector2i(floori(p.x), floori(p.z))
+	var cost = ABILITIES[mode].cost
+	if mode == RAINBOW:
+		if logic.energy < cost or not logic.can_place(0, at):
+			return
+		logic.energy -= cost
+		commit(0, at, RAINBOW_COLOR, 2)
+	else:
+		var removed
+		if mode == LIGHTNING:
+			removed = logic.lightning(at, cost)
+		else:
+			removed = logic.blast(at, 1 if mode == BOMB else 0, cost)
+		if removed.is_empty():
+			return
+		for cell in removed:
+			burst(cell, COLORS[removed[cell]])
+		beep(1200 if mode == LIGHTNING else 180, 0.3)
 	mode = -1
 	check_over()
+
+func press_ability(i):
+	if logic.energy < ABILITIES[i].cost:
+		mode = -1
+	elif i == SHUFFLE:
+		mode = -1
+		logic.shuffle(pieces, ABILITIES[i].cost)
+		beep(520, 0.2)
+		check_over()
+	else:
+		mode = i if mode != i else -1
+
+func any_piece_fits():
+	for q in pieces:
+		if q != null and logic.fits_anywhere(q.shape):
+			return true
+	return false
+
+# Places a shape, plays effects, saves the best score
+func commit(shape_id, at, color, mult = 1):
+	var filled = {}
+	for y in logic.SIZE:
+		for x in logic.SIZE:
+			if logic.grid[y][x] != -1:
+				filled[Vector2i(x, y)] = logic.grid[y][x]
+	for c in logic.cells(shape_id):
+		filled[at + c] = color
+	logic.place(shape_id, at, color, mult)
+	var cleared = false
+	for cell in filled:
+		if logic.grid[cell.y][cell.x] == -1:
+			cleared = true
+			burst(cell, COLORS[filled[cell]])
+	beep(880 if cleared else 330, 0.25 if cleared else 0.08)
+	if logic.score > best:
+		best = logic.score
+		FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 
 func label(parent, value, y, size, color = Color.WHITE):
 	var l = Label.new()
@@ -129,6 +185,12 @@ func cube(pos, s, color):
 	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.25))
 	return holder
 
+# Four small cubes in different colours
+func rainbow_cube(pos):
+	var parts = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
+	for i in 4:
+		cube(pos + Vector3(parts[i].x, 0, parts[i].y) * 0.23, 0.48, COLORS[i])
+
 # Screen point to a point on a horizontal plane (0 = board, 0.6 = top of a cube)
 func to_world(screen, height = 0.0):
 	return Plane(Vector3.UP, height).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
@@ -154,7 +216,10 @@ func refresh():
 		for x in logic.SIZE:
 			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(1.0, 0.2, 1.0), Color("191c38"))
 			if logic.grid[y][x] != -1:
-				cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
+				if logic.grid[y][x] == RAINBOW_COLOR:
+					rainbow_cube(Vector3(x + 0.5, 0, y + 0.5))
+				else:
+					cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
 	# Raised walls between cells, so every empty cell reads as a 3D socket
 	for i in logic.SIZE + 1:
 		block(stage, Vector3(i, 0.12, logic.SIZE / 2.0), Vector3(0.08, 0.24, logic.SIZE + 0.08), Color("454c8f"))
@@ -179,7 +244,9 @@ func refresh():
 	score_label.text = str(logic.score)
 	best_label.text = "BEST " + str(best)
 	energy_label.text = "PRISM ENERGY " + str(logic.energy) + " / 100"
-	for i in 2:
+	if not over and not any_piece_fits():
+		energy_label.text = "NO MOVES - USE A POWER"
+	for i in ABILITIES.size():
 		var a = ABILITIES[i]
 		buttons[i].text = ("> " if mode == i else "") + a.name + "  " + str(a.cost)
 		buttons[i].modulate.a = 1.0 if logic.energy >= a.cost else 0.35
@@ -192,9 +259,11 @@ func _input(event):
 			if over:
 				restart()
 				return
-			if pointer.y > 1160:
-				var b = 0 if pointer.x < 360 else 1
-				mode = b if mode != b and logic.energy >= ABILITIES[b].cost else -1
+			if pointer.y > 1162:
+				if pointer.y < 1220:
+					press_ability(clampi(int(pointer.x / 240.0), 0, 2))
+				else:
+					press_ability(SHUFFLE if pointer.x < 360 else RAINBOW)
 			elif mode >= 0 and pointer.y < 880:
 				use_ability()
 			elif abs(pointer.y - SLOT_Y) < 110:
@@ -216,26 +285,10 @@ func drop():
 	drag = -1
 	if not logic.can_place(p.shape, at):
 		return
-	var filled = {}
-	for y in logic.SIZE:
-		for x in logic.SIZE:
-			if logic.grid[y][x] != -1:
-				filled[Vector2i(x, y)] = logic.grid[y][x]
-	for c in logic.cells(p.shape):
-		filled[at + c] = p.color
-	logic.place(p.shape, at, p.color)
-	var cleared = false
-	for cell in filled:
-		if logic.grid[cell.y][cell.x] == -1:
-			cleared = true
-			burst(cell, COLORS[filled[cell]])
-	beep(880 if cleared else 330, 0.25 if cleared else 0.08)
+	commit(p.shape, at, p.color)
 	pieces[slot] = null
 	if pieces.count(null) == 3:
 		pieces = logic.new_pieces()
-	if logic.score > best:
-		best = logic.score
-		FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 	check_over()
 
 func burst(cell, color):

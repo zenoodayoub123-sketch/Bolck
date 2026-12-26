@@ -50,7 +50,7 @@ func fits_anywhere(shape_id):
 				return true
 	return false
 
-func place(shape_id, at, color):
+func place(shape_id, at, color, mult = 1):
 	for c in cells(shape_id):
 		var p = at + c
 		grid[p.y][p.x] = color
@@ -76,7 +76,7 @@ func place(shape_id, at, color):
 	if lines > 0:
 		combo += 1
 		energy = mini(energy + 20 * lines, 100)
-		score += 10 * lines * lines + 5 * (combo - 1)
+		score += mult * (10 * lines * lines + 5 * (combo - 1))
 	else:
 		combo = 0
 
@@ -93,6 +93,39 @@ func blast(at, radius, cost):
 	if not removed.is_empty():
 		energy -= cost
 	return removed
+
+# Clears the whole row and column through "at"; returns the removed cells
+func lightning(at, cost):
+	var removed = {}
+	if energy < cost or at.x < 0 or at.y < 0 or at.x >= SIZE or at.y >= SIZE:
+		return removed
+	for i in SIZE:
+		for p in [Vector2i(i, at.y), Vector2i(at.x, i)]:
+			if grid[p.y][p.x] != -1:
+				removed[p] = grid[p.y][p.x]
+				grid[p.y][p.x] = -1
+	if not removed.is_empty():
+		energy -= cost
+	return removed
+
+# Replaces the pieces still waiting; used slots stay empty
+func shuffle(pieces, cost):
+	if energy < cost:
+		return false
+	energy -= cost
+	var fits = false
+	for attempt in 50:
+		for i in 3:
+			if pieces[i] != null:
+				pieces[i] = {"shape": randi() % SHAPES.size(), "color": randi() % 5}
+				fits = fits or fits_anywhere(pieces[i].shape)
+		if fits:
+			return true
+	for p in pieces:
+		if p != null:
+			p.shape = 0
+			break
+	return true
 
 # Three new pieces; retries so that at least one of them fits
 func new_pieces():
