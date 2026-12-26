@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  GODOT: "4.4.1"
+  GODOT: "4.6.3"
 
 jobs:
   apk:
@@ -35,7 +35,7 @@ jobs:
       - name: Point Godot at Java, the Android SDK and the test key
         run: |
           mkdir -p $HOME/.config/godot
-          cat > $HOME/.config/godot/editor_settings-4.4.tres <<SETTINGS
+          cat > $HOME/.config/godot/editor_settings-4.6.tres <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -51,11 +51,11 @@ jobs:
           G=$RUNNER_TEMP/godot/Godot_v${GODOT}-stable_linux.x86_64
           mkdir -p build
           $G --headless --path . --import
-          $G --headless --path . --export-debug "Android" build/blockverse.apk
-          test -f build/blockverse.apk
+          $G --headless --path . --export-debug "Android" build/vokseltra.apk
+          test -f build/vokseltra.apk
       - name: Publish the APK as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest build/blockverse.apk --title "BLOCKVERSE APK" --notes "Test build"
+          gh release create apk-latest build/vokseltra.apk --title "VOKSELTRA APK" --notes "Test build"
