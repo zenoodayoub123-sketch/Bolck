@@ -1,0 +1,90 @@
+extends RefCounted
+
+const SIZE = 8
+const SHAPES = [
+	["#"], ["##"], ["#", "#"], ["###"], ["#", "#", "#"], ["####"], ["#", "#", "#", "#"],
+	["##", "##"], ["###", "###", "###"], ["###", "###"],
+	["#.", "##"], [".#", "##"], ["##", "#."], ["##", ".#"],
+	["#..", "###"], ["..#", "###"], ["###", ".#."], [".#.", "###"],
+	["##.", ".##"], [".##", "##."]
+]
+
+var grid = []
+var score = 0
+var combo = 0
+
+func reset():
+	score = 0
+	combo = 0
+	grid = []
+	for y in SIZE:
+		var row = []
+		row.resize(SIZE)
+		row.fill(-1)
+		grid.append(row)
+
+func cells(shape_id):
+	var out = []
+	var shape = SHAPES[shape_id]
+	for y in shape.size():
+		for x in shape[y].length():
+			if shape[y][x] == "#":
+				out.append(Vector2i(x, y))
+	return out
+
+func can_place(shape_id, at):
+	for c in cells(shape_id):
+		var p = at + c
+		if p.x < 0 or p.y < 0 or p.x >= SIZE or p.y >= SIZE:
+			return false
+		if grid[p.y][p.x] != -1:
+			return false
+	return true
+
+func fits_anywhere(shape_id):
+	for y in SIZE:
+		for x in SIZE:
+			if can_place(shape_id, Vector2i(x, y)):
+				return true
+	return false
+
+func place(shape_id, at, color):
+	for c in cells(shape_id):
+		var p = at + c
+		grid[p.y][p.x] = color
+	score += cells(shape_id).size()
+	var rows = []
+	var cols = []
+	for i in SIZE:
+		if not grid[i].has(-1):
+			rows.append(i)
+		var full = true
+		for y in SIZE:
+			if grid[y][i] == -1:
+				full = false
+		if full:
+			cols.append(i)
+	for y in rows:
+		grid[y].fill(-1)
+	for x in cols:
+		for y in SIZE:
+			grid[y][x] = -1
+	var lines = rows.size() + cols.size()
+	if lines > 0:
+		combo += 1
+		score += 10 * lines * lines + 5 * (combo - 1)
+	else:
+		combo = 0
+
+# Three new pieces; retries so that at least one of them fits
+func new_pieces():
+	var out = []
+	for attempt in 50:
+		out = []
+		for i in 3:
+			out.append({"shape": randi() % SHAPES.size(), "color": randi() % 5})
+		for p in out:
+			if fits_anywhere(p.shape):
+				return out
+	out[0].shape = 0
+	return out
