@@ -17,6 +17,8 @@ var ice = {}
 var crystals = {}
 var lines_cleared = 0
 var last_lines = 0
+var bombs = {}
+var last_blasts = 0
 
 # Fills the board for an adventure level
 func load_level(level):
@@ -29,14 +31,28 @@ func load_level(level):
 
 # Hits one filled cell: ice cracks first, otherwise the block goes
 func hit(p, removed):
+	if grid[p.y][p.x] == -1:
+		return
 	removed[p] = grid[p.y][p.x]
 	if ice.has(p):
 		ice.erase(p)
 	else:
 		grid[p.y][p.x] = -1
 		crystals.erase(p)
+		if bombs.has(p):
+			explode(p, removed)
+
+# A bomb takes its eight neighbours with it; bombs among them go off too
+func explode(at, removed):
+	bombs.erase(at)
+	last_blasts += 1
+	for y in range(maxi(at.y - 1, 0), mini(at.y + 2, SIZE)):
+		for x in range(maxi(at.x - 1, 0), mini(at.x + 2, SIZE)):
+			hit(Vector2i(x, y), removed)
 
 func reset():
+	bombs = {}
+	last_blasts = 0
 	ice = {}
 	crystals = {}
 	lines_cleared = 0
@@ -77,6 +93,7 @@ func fits_anywhere(shape_id):
 	return false
 
 func place(shape_id, at, color, mult = 1):
+	last_blasts = 0
 	for c in cells(shape_id):
 		var p = at + c
 		grid[p.y][p.x] = color
@@ -105,6 +122,7 @@ func place(shape_id, at, color, mult = 1):
 		hit(p, {})
 	var lines = rows.size() + cols.size()
 	last_lines = lines
+	score += 20 * last_blasts
 	lines_cleared += lines
 	if lines > 0:
 		combo += 1
