@@ -8,6 +8,8 @@ const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
 # Coming-soon buttons stay hidden until their features exist
 const SHOW_SOON = false
+# Accounts, friends and challenges only work in the web version for now
+var online = OS.has_feature("web")
 const LOGIC_FIELDS = ["grid", "score", "combo", "energy", "ice", "crystals", "lines_cleared", "bombs"]
 const SETTINGS = "user://settings.cfg"
 # The mark of the game: an isometric cube
@@ -222,7 +224,7 @@ func _ready():
 	add_child(backdrop)
 	hud = CanvasLayer.new()
 	add_child(hud)
-	label(hud, "BLOCKVERSE", 24, 58, Color("ffc531"))
+	label(hud, "VOKSELTRA", 24, 58, Color("ffc531"))
 	score_label = label(hud, "", 92, 68)
 	best_label = label(hud, "", 178, 28, Color("b9c2ff"))
 	energy_bar = square(hud, Vector2(58, 1117), Vector2(604, 38), Color("1a1247"), 19)
@@ -951,19 +953,20 @@ func home_screen():
 	logo.size = Vector2(360, 240)
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(logo)
-	var login = open_account
-	var me = tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", open_account, 19, false)
-	if account != "":
-		me.text = account.left(16)
-	var purse = tile("", "COIN", Rect2(296, 18, 160, 66), "#ffc531", show_screen.bind("shop"), 22, false)
+	if online:
+		var me = tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", open_account, 19, false)
+		if account != "":
+			me.text = account.left(16)
+	var purse = tile("", "COIN", Rect2(296 if online else 14, 18, 160, 66), "#ffc531", show_screen.bind("shop"), 22, false)
 	purse.text = str(coins())
 	if SHOW_SOON:
 		tile("SOON", "STAR", Rect2(448, 22, 140, 58), "#4cc9f0", soon, 18, false)
 	tile("", "GEAR", Rect2(624, 16, 82, 70), "#7c5cc9", show_screen.bind("settings"), 18, false)
 	tile("REWARDS", "GIFT", Rect2(14, 130, 116, 104), "#e0607e", show_screen.bind("goals"))
 	tile("TASKS", "CALENDAR", Rect2(14, 248, 116, 104), "#4cc9f0", show_screen.bind("goals"))
-	tile("LEADERS", "TROPHY", Rect2(590, 130, 116, 104), "#d9a441", open_account.bind("leaders"))
-	tile("FRIENDS", "FRIENDS", Rect2(590, 248, 116, 104), "#9b86f0", open_account.bind("friends"))
+	if online:
+		tile("LEADERS", "TROPHY", Rect2(590, 130, 116, 104), "#d9a441", open_account.bind("leaders"))
+		tile("FRIENDS", "FRIENDS", Rect2(590, 248, 116, 104), "#9b86f0", open_account.bind("friends"))
 	var card = Panel.new()
 	var look = StyleBoxFlat.new()
 	look.bg_color = Color(0.07, 0.08, 0.22, 0.85)
@@ -986,11 +989,14 @@ func home_screen():
 	var saved = FileAccess.file_exists(last_path())
 	var resume = tile("CONTINUE", "AGAIN", Rect2(190, 1004, 340, 76), "#3fc49a" if saved else "#4a5266", continue_game, 26, false)
 	resume.disabled = not saved
-	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", open_account.bind("challenges"), 24, false, "#5a2fb0")
-	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
+	if online:
+		tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", open_account.bind("challenges"), 24, false, "#5a2fb0")
+		tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
 	var nav = [["SHOP", "SHOP", show_screen.bind("shop")], ["AWARDS", "TROPHY", show_screen.bind("goals")], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", open_account]]
 	if not SHOW_SOON:
 		nav = [nav[0], nav[1], nav[2], nav[4]]
+	if not online:
+		nav = nav.filter(func(item): return item[0] != "PROFILE")
 	var width = 720 / nav.size()
 	for i in nav.size():
 		var main = nav[i][0] == "MAIN"
@@ -1016,6 +1022,8 @@ func check_account():
 
 # Tajawal is downloaded once per visit; font.ttf stays as the fallback
 func load_font():
+	if not online:
+		return
 	var request = HTTPRequest.new()
 	add_child(request)
 	request.request_completed.connect(func(result, code, _headers, body):
@@ -1588,6 +1596,14 @@ func refresh():
 			show_screen("over")
 
 func _notification(what):
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		if screen == "":
+			# Put a piece still under the finger back in its slot
+			drag = -1
+			refresh()
+			if screen == "":
+				show_screen("pause")
+		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
 	if screen == "":

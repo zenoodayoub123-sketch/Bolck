@@ -41,7 +41,7 @@ function social(){
  if(view==='search')$('go').onclick=function(){api('/search?q='+encodeURIComponent($('q').value)).then(function(found){found.forEach(function(p){var f=friends.find(function(x){return x.uid===p.uid});if(f)p.state=f.state});list(found,false,'ما لقينا حدا بهالاسم')}).catch(fail)};
 }
 function draw(){
- var h='<div><h1>BLOCKVERSE</h1>';
+ var h='<div><h1>VOKSELTRA</h1>';
  if(!auth)h+='<p>جاري الاتصال...</p>';
  else if(user&&view!=='me')h+='<h2>'+{friends:'الأصدقاء',search:'البحث عن أصدقاء',leaders:'المتصدرين بين أصدقائك',challenges:'التحديات'}[view]+'</h2>'+(view==='search'?'<input id="q" maxlength="20" placeholder="اكتب أول الاسم"><button class="y" id="go">بحث</button>':'')+'<div id="bvl"></div>';
  else if(user)h+='<p><img id="bvi" alt=""></p><input id="bvn" maxlength="20" placeholder="اسمك"><button class="y" id="save">حفظ الاسم</button><button id="out">تسجيل خروج</button><button class="r" id="del">حذف الحساب</button>';

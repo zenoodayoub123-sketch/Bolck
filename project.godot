@@ -1,11 +1,12 @@
 config_version=5
 
 [application]
-config/name="BLOCKVERSE"
+config/name="Vokseltra"
 config/icon="res://icon.png"
 config/quit_on_go_back=false
 run/main_scene="res://main.tscn"
 boot_splash/image="res://loading.png"
+boot_splash/image.android="res://splash_android.png"
 boot_splash/bg_color=Color(0.07, 0.09, 0.27, 1)
 
 [display]
