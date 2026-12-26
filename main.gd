@@ -121,6 +121,7 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
+	"STARS": "النجوم", "DAY": "اليوم",
 	"PIECES LEFT": "باقي قطع", "CHALLENGE DONE": "خلص دورك!", "SCORE SENT": "نتيجتك بتنبعت لصاحبك", "CHALLENGES": "التحديات",
 	"THEME CLASSIC": "الكلاسيكي", "THEME CANDY": "الحلوى", "THEME NEON": "النيون", "THEME ROYAL": "الملكي",
 	"USE": "استخدم", "IN USE": "مستخدم", "REVIVE": "أكمل اللعب", "COINS WORD": "عملة", "GOT IT": "يلا نلعب",
@@ -282,25 +283,7 @@ func show_screen(which):
 		toggle_buttons(450)
 		button("HOME", "HOME", "#9b86f0", 900, show_screen.bind("home"))
 	elif which == "map":
-		label(menu, "ADVENTURE", 110, 72, Color("eef3ff"))
-		var first = map_page * 20
-		label(menu, str(first + 1) + " - " + str(first + 20) + "  |  " + say("TOTAL") + " " + str(total_score), 210, 30, Color("8b95ad"))
-		for k in 20:
-			var i = first + k
-			var b = button(str(i + 1), "PLAY", "#3fc49a" if i < unlocked else ("#d9a441" if i == unlocked else "#4a5266"), 280 + 122 * int(k / 4), start_level.bind(i))
-			b.icon = null
-			b.position.x = 60 + 155 * (k % 4)
-			b.size = Vector2(135, 100)
-			b.disabled = i > unlocked
-		page_button("PREV", 60, 910, -1)
-		page_button("NEXT", 370, 910, 1)
-		page_button("-100", 60, 1020, -100)
-		page_button("+100", 370, 1020, 100)
-		var mine = button("MY LEVEL", "PLAY", "#d9a441", 1140, open_map)
-		mine.size.y = 80
-		var home = button("", "HOME", "#9b86f0", 30, show_screen.bind("home"))
-		home.position.x = 20
-		home.size = Vector2(90, 80)
+		map_screen()
 	elif which == "pause":
 		label(menu, "PAUSED", 200, 72, Color("eef3ff"))
 		picture(menu, logo_texture, Vector2(305, 300), 110)
@@ -311,7 +294,16 @@ func show_screen(which):
 		button("HOME", "HOME", "#9b86f0", 1100, show_screen.bind("home"))
 	elif which == "win":
 		label(menu, say("LEVEL") + " " + str(level + 1) + " " + say("DONE!"), 190, 70, Color("eef3ff"))
-		picture(menu, logo_texture, Vector2(270, 320), 180)
+		var got = meta.get_value("stars", str(level), 1)
+		for n in 3:
+			var star = picture(menu, glyph_textures["STAR"], Vector2(150 + 145 * n, 330 if n == 1 else 360), 130)
+			if n >= got:
+				star.modulate = Color(0.25, 0.25, 0.4)
+			elif motion_on:
+				star.scale = Vector2.ZERO
+				var t = star.create_tween()
+				t.tween_interval(0.25 * n)
+				t.tween_property(star, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		label(menu, str(total_score), 540, 100)
 		if earned > 0:
 			label(menu, "+" + str(earned) + " " + say("COINS WORD"), 1040, 34, Color("ffc531"))
@@ -702,21 +694,78 @@ func make_level(i):
 		out["moves"] += 18
 	return out
 
+func map_screen():
+	label(menu, "ADVENTURE", 70, 64, Color("ffc531"))
+	var first = map_page * 10
+	var won = 0
+	for k in 10:
+		won += stars_of(first + k)
+	label(menu, str(first + 1) + " - " + str(first + 10) + "  |  " + say("STARS") + " " + str(won) + "/30", 165, 30, Color("b9c2ff"))
+	var spots = []
+	for k in 10:
+		spots.append(Vector2(360 + 230 * sin(k * 0.9 + map_page), 970 - 78 * k))
+	# Dotted road between the stops
+	for k in 9:
+		for step in [0.3, 0.5, 0.7]:
+			var dot = spots[k].lerp(spots[k + 1], step)
+			square(menu, dot - Vector2(7, 7), Vector2(14, 14), Color("ffc531") if first + k < unlocked else Color("4a4790"), 7)
+	for k in 10:
+		var i = first + k
+		var boss = k == 9
+		var size = Vector2(150, 80) if boss else Vector2(100, 68)
+		var fill = "#1f9d72" if i < unlocked else ("#e8920c" if i == unlocked else "#34325f")
+		var edge = "#2ed9a3" if i < unlocked else ("#ffe45c" if i == unlocked else "#4a4790")
+		if boss and i >= unlocked:
+			fill = "#c02a50" if i == unlocked else "#5a2444"
+			edge = "#ff4d6d"
+		var b = tile(str(i + 1), "SWORDS", Rect2(spots[k] - size / 2.0, size), edge, start_level.bind(i), 26, false, fill)
+		if not boss:
+			b.icon = null
+		b.disabled = i > unlocked
+		if i < unlocked:
+			for n in stars_of(i):
+				picture(menu, glyph_textures["STAR"], spots[k] + Vector2(-40 + 27 * n, size.y / 2.0 - 14), 28)
+	page_button("PREV", 60, 1050, -1)
+	page_button("NEXT", 370, 1050, 1)
+	page_button("-100", 30, 1160, -100)
+	var mine = button("MY LEVEL", "PLAY", "#ffc531", 1160, open_map)
+	mine.icon = null
+	mine.position.x = 250
+	mine.size = Vector2(220, 90)
+	page_button("+100", 490, 1160, 100)
+	var home = button("", "HOME", "#9b86f0", 24, show_screen.bind("home"))
+	home.position.x = 16
+	home.size = Vector2(90, 80)
+
+# Levels finished before stars existed count as one star
+func stars_of(i):
+	if i >= unlocked:
+		return 0
+	return meta.get_value("stars", str(i), 1)
+
+# More moves to spare means more stars
+func save_stars():
+	var spare = float(moves) / float(current_level.moves)
+	var got = 3 if spare >= 0.35 else (2 if spare >= 0.15 else 1)
+	if got >= meta.get_value("stars", str(level), 0):
+		meta.set_value("stars", str(level), got)
+		meta.save(META)
+
 func open_map():
-	map_page = int(mini(unlocked, LEVEL_COUNT - 1) / 20)
+	map_page = int(mini(unlocked, LEVEL_COUNT - 1) / 10)
 	show_screen("map")
 
 func turn_page(step):
-	map_page = clampi(map_page + step, 0, int((LEVEL_COUNT - 1) / 20))
+	map_page = clampi(map_page + step, 0, int((LEVEL_COUNT - 1) / 10))
 	show_screen("map")
 
 # "step" counts pages; the hundred buttons jump by 100 levels
 func page_button(value, x, y, step):
-	var pages = step if absi(step) == 1 else int(step / 20)
+	var pages = step if absi(step) == 1 else int(step / 10)
 	var b = button(value, "PLAY", "#4cc9f0", y, turn_page.bind(pages))
 	b.icon = null
 	b.position.x = x
-	b.size = Vector2(290, 90)
+	b.size = Vector2(290 if absi(step) == 1 else 200, 90)
 
 func current_best():
 	return best_blast if blast_mode else best
@@ -922,7 +971,19 @@ func count_move(lines):
 	meta.set_value("m", "total", meta.get_value("m", "total", 0) + lines)
 	meta.save(META)
 
+# Which day of the streak today's gift is
+func streak_day():
+	var now = Time.get_unix_time_from_datetime_dict(Time.get_datetime_dict_from_system())
+	var yesterday = Time.get_date_string_from_unix_time(int(now) - 86400)
+	var last = meta.get_value("claimed", "gift", "")
+	var days = meta.get_value("m", "streak", 0)
+	if last == Time.get_date_string_from_system():
+		return maxi(days, 1)
+	return days + 1 if last == yesterday else 1
+
 func claim(id, reward):
+	if id == "gift":
+		meta.set_value("m", "streak", streak_day())
 	meta.set_value("claimed", id, Time.get_date_string_from_system())
 	meta.set_value("m", "coins", meta.get_value("m", "coins", 0) + reward)
 	meta.save(META)
@@ -934,7 +995,7 @@ func goals_screen():
 	var today = Time.get_date_string_from_system()
 	var fresh = meta.get_value("m", "day", "") == today
 	var rows = [
-		["gift", "DAILY GIFT", 1, 1, 100, true],
+		["gift", "DAILY GIFT", 1, 1, 100 + 50 * mini(streak_day() - 1, 6), true],
 		["pieces", "PLACE 30", meta.get_value("m", "pieces", 0) if fresh else 0, 30, 150, true],
 		["lines", "CLEAR 10", meta.get_value("m", "lines", 0) if fresh else 0, 10, 150, true],
 		["total", "CLEAR 100", meta.get_value("m", "total", 0), 100, 500, false],
@@ -948,6 +1009,8 @@ func goals_screen():
 		var done = taken == today if r[5] else taken != ""
 		var english = {"DAILY GIFT": "Daily gift", "PLACE 30": "Place 30 pieces today", "CLEAR 10": "Clear 10 lines today", "CLEAR 100": "Clear 100 lines", "SCORE 1000": "Score 1000 points", "FINISH 10": "Finish 10 levels"}
 		var title = say(r[1]) if arabic else english[r[1]]
+		if r[0] == "gift":
+			title += " - " + say("DAY") + " " + str(streak_day())
 		var text = title + "  " + str(mini(r[2], r[3])) + "/" + str(r[3]) + "  +" + str(r[4])
 		var b = tile("", "TROPHY", Rect2(30, 240 + 130 * i, 660, 108), "#ffd83d", claim.bind(r[0], r[4]), 28, false)
 		b.text = title + "  ✓" if done else text
@@ -1211,7 +1274,7 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 			best = logic.score
 			FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 
-const ENGLISH = {"THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
+const ENGLISH = {"DAY": "day", "THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
 
 func say(text):
 	return ARABIC.get(text, text) if arabic else ENGLISH.get(text, text)
@@ -1414,6 +1477,7 @@ func refresh():
 	if screen == "":
 		if level >= 0 and goal_met():
 			unlock_next()
+			save_stars()
 			show_screen("win")
 		elif over:
 			show_screen("over")
