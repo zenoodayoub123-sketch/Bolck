@@ -20,6 +20,10 @@ var materials = {}
 var score_label
 var best_label
 var over_label
+var energy_label
+var buttons = []
+var mode = -1
+const ABILITIES = [{"name": "HAMMER", "cost": 30, "radius": 0}, {"name": "BOMB", "cost": 60, "radius": 1}]
 
 func _ready():
 	randomize()
@@ -53,7 +57,31 @@ func _ready():
 	score_label = label(hud, "", 90, 64)
 	best_label = label(hud, "", 170, 28, Color("9aa0c3"))
 	over_label = label(hud, "", 500, 54, Color("ffb020"))
+	energy_label = label(hud, "", 1125, 26, Color("a66cff"))
+	for i in 2:
+		var b = label(hud, "", 1185, 32)
+		b.position.x = 60 + 320 * i
+		b.size = Vector2(280, 70)
+		buttons.append(b)
 	restart()
+
+func check_over():
+	over = logic.energy < ABILITIES[0].cost
+	for q in pieces:
+		if q != null and logic.fits_anywhere(q.shape):
+			over = false
+
+func use_ability():
+	var p = to_world(pointer)
+	var a = ABILITIES[mode]
+	var removed = logic.blast(Vector2i(floori(p.x), floori(p.z)), a.radius, a.cost)
+	if removed.is_empty():
+		return
+	for cell in removed:
+		burst(cell, COLORS[removed[cell]])
+	beep(180, 0.3)
+	mode = -1
+	check_over()
 
 func label(parent, value, y, size, color = Color.WHITE):
 	var l = Label.new()
@@ -73,6 +101,7 @@ func restart():
 	pieces = logic.new_pieces()
 	over = false
 	drag = -1
+	mode = -1
 	refresh()
 
 func material(color):
@@ -145,6 +174,11 @@ func refresh():
 			cube(corner + Vector3(c.x + 0.5, 1.0, c.y + 0.5), 1.0, COLORS[p.color])
 	score_label.text = str(logic.score)
 	best_label.text = "BEST " + str(best)
+	energy_label.text = "PRISM ENERGY " + str(logic.energy) + " / 100"
+	for i in 2:
+		var a = ABILITIES[i]
+		buttons[i].text = ("> " if mode == i else "") + a.name + "  " + str(a.cost)
+		buttons[i].modulate.a = 1.0 if logic.energy >= a.cost else 0.35
 	over_label.text = "GAME OVER\nTAP TO PLAY AGAIN" if over else ""
 
 func _input(event):
@@ -154,10 +188,16 @@ func _input(event):
 			if over:
 				restart()
 				return
-			if abs(pointer.y - SLOT_Y) < 150:
+			if pointer.y > 1160:
+				var b = 0 if pointer.x < 360 else 1
+				mode = b if mode != b and logic.energy >= ABILITIES[b].cost else -1
+			elif mode >= 0 and pointer.y < 880:
+				use_ability()
+			elif abs(pointer.y - SLOT_Y) < 110:
 				var i = clampi(int(pointer.x / 240.0), 0, 2)
 				if pieces[i] != null:
 					drag = i
+					mode = -1
 		elif drag >= 0:
 			drop()
 		refresh()
@@ -191,10 +231,7 @@ func drop():
 	if logic.score > best:
 		best = logic.score
 		FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
-	over = true
-	for q in pieces:
-		if q != null and logic.fits_anywhere(q.shape):
-			over = false
+	check_over()
 
 func burst(cell, color):
 	var node = block(self, Vector3(cell.x + 0.5, 0.4, cell.y + 0.5), Vector3.ONE * 0.8, color.lightened(0.4))
