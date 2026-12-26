@@ -551,7 +551,7 @@ func home_screen():
 	logo.size = Vector2(360, 240)
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(logo)
-	var login = open_account if account == "" else soon
+	var login = open_account
 	var me = tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", open_account, 19, false)
 	if account != "":
 		me.text = account.left(16)
@@ -561,8 +561,8 @@ func home_screen():
 	tile("", "GEAR", Rect2(624, 16, 82, 70), "#7c5cc9", show_screen.bind("settings"), 18, false)
 	tile("REWARDS", "GIFT", Rect2(14, 130, 116, 104), "#e0607e", show_screen.bind("goals"))
 	tile("TASKS", "CALENDAR", Rect2(14, 248, 116, 104), "#4cc9f0", show_screen.bind("goals"))
-	tile("LEADERS", "TROPHY", Rect2(590, 130, 116, 104), "#d9a441", login)
-	tile("FRIENDS", "FRIENDS", Rect2(590, 248, 116, 104), "#9b86f0", login)
+	tile("LEADERS", "TROPHY", Rect2(590, 130, 116, 104), "#d9a441", open_account.bind("leaders"))
+	tile("FRIENDS", "FRIENDS", Rect2(590, 248, 116, 104), "#9b86f0", open_account.bind("friends"))
 	var card = Panel.new()
 	var look = StyleBoxFlat.new()
 	look.bg_color = Color(0.07, 0.08, 0.22, 0.85)
@@ -585,17 +585,17 @@ func home_screen():
 	var saved = FileAccess.file_exists(GAME)
 	var resume = tile("CONTINUE", "AGAIN", Rect2(190, 1004, 340, 76), "#3fc49a" if saved else "#4a5266", continue_game, 26, false)
 	resume.disabled = not saved
-	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", login, 24, false, "#5a2fb0")
-	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", login, 24, false, "#1d55b8")
+	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", soon, 24, false, "#5a2fb0")
+	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
 	var nav = [["SHOP", "SHOP", soon], ["AWARDS", "TROPHY", show_screen.bind("goals")], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", open_account]]
 	for i in nav.size():
 		tile(nav[i][0], nav[i][1], Rect2(144 * i + 2, 1186, 140, 92), "#ffe45c" if i == 2 else "#3a4280", nav[i][2], 18, true, "#c9780a" if i == 2 else "#141a3af0")
 
-func open_account():
+func open_account(view = "me"):
 	if OS.has_feature("web"):
-		if not JavaScriptBridge.eval("window.bv ? (bv.open(), true) : false", true):
+		if not JavaScriptBridge.eval("window.bv ? (bv.best = %d, bv.open('%s'), true) : false" % [best, view], true):
 			JavaScriptBridge.eval(AuthJS.CODE, true)
-			JavaScriptBridge.eval("window.bv && bv.open()", true)
+			JavaScriptBridge.eval("window.bv && bv.open('%s')" % view, true)
 	else:
 		show_screen("login")
 
