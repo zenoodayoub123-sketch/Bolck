@@ -6,6 +6,15 @@ const LIFT = 160.0
 const COLORS = [Color("ff5c7a"), Color("ffb020"), Color("2ed6a1"), Color("3da9fc"), Color("a66cff"), Color("ffffff")]
 const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
+const SETTINGS = "user://settings.cfg"
+# One mark per colour (x, z, width, depth), so colours are not the only clue
+const MARKS = [
+	[[0.0, 0.0, 0.22, 0.22]],
+	[[0.0, 0.0, 0.44, 0.12]],
+	[[0.0, 0.0, 0.12, 0.44]],
+	[[0.0, 0.0, 0.44, 0.12], [0.0, 0.0, 0.12, 0.44]],
+	[[-0.13, -0.13, 0.16, 0.16], [0.13, 0.13, 0.16, 0.16]]
+]
 
 var logic = Logic.new()
 var pieces = []
@@ -24,6 +33,11 @@ var over_label
 var energy_label
 var buttons = []
 var mode = -1
+var sound_on = true
+var music_on = true
+var motion_on = true
+var music = AudioStreamPlayer.new()
+var toggles = []
 enum {HAMMER, BOMB, LIGHTNING, SHUFFLE, RAINBOW}
 const ABILITIES = [
 	{"name": "HAMMER", "cost": 30},
@@ -73,7 +87,66 @@ func _ready():
 		b.position.x = width * (i if top else i - 3)
 		b.size = Vector2(width, 50)
 		buttons.append(b)
+	for place in [Vector2(20, 90), Vector2(20, 140), Vector2(520, 90)]:
+		var t = label(hud, "", place.y, 22, Color("9aa0c3"))
+		t.position.x = place.x
+		t.size = Vector2(180, 44)
+		toggles.append(t)
+	load_settings()
+	music.stream = make_music()
+	add_child(music)
 	restart()
+
+func load_settings():
+	var cfg = ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		sound_on = cfg.get_value("game", "sound", true)
+		music_on = cfg.get_value("game", "music", true)
+		motion_on = cfg.get_value("game", "motion", true)
+
+func press_toggle(i):
+	if i == 0:
+		sound_on = not sound_on
+	elif i == 1:
+		music_on = not music_on
+	else:
+		motion_on = not motion_on
+	var cfg = ConfigFile.new()
+	cfg.set_value("game", "sound", sound_on)
+	cfg.set_value("game", "music", music_on)
+	cfg.set_value("game", "motion", motion_on)
+	cfg.save(SETTINGS)
+	update_music()
+
+func update_music():
+	if not music_on:
+		music.stop()
+	elif not music.playing:
+		music.play()
+
+# A quiet four-second loop, generated in code
+func make_music():
+	var rate = 22050
+	var notes = [220.0, 261.6, 329.6, 392.0, 349.2, 329.6, 261.6, 293.7]
+	var length = int(rate * 0.5)
+	var data = PackedByteArray()
+	data.resize(length * notes.size() * 2)
+	for n in notes.size():
+		for i in length:
+			var env = minf(1.0, i / 600.0) * (1.0 - float(i) / length)
+			var v = sin(TAU * notes[n] * i / rate) + 0.5 * sin(TAU * notes[n] * i / rate / 2.0)
+			data.encode_s16((n * length + i) * 2, int(v * env * 1400))
+	var wav = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = data
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = length * notes.size()
+	return wav
+
+func vibrate(ms):
+	if motion_on:
+		Input.vibrate_handheld(ms)
 
 func check_over():
 	over = logic.energy < ABILITIES[HAMMER].cost and not any_piece_fits()
@@ -134,7 +207,14 @@ func commit(shape_id, at, color, mult = 1):
 		if logic.grid[cell.y][cell.x] == -1:
 			cleared = true
 			burst(cell, COLORS[filled[cell]])
-	beep(880 if cleared else 330, 0.25 if cleared else 0.08)
+	var freq = 330
+	if cleared:
+		# The pitch climbs with every clear in a row
+		freq = 880.0 * pow(1.12, mini(maxi(logic.combo - 1, 0), 8))
+		vibrate(40)
+	beep(freq, 0.25 if cleared else 0.08)
+	if cleared and logic.combo > 1:
+		get_tree().create_timer(0.12).timeout.connect(beep.bind(freq * 1.5, 0.2))
 	if logic.score > best:
 		best = logic.score
 		FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
@@ -183,6 +263,10 @@ func cube(pos, s, color):
 	stage.add_child(holder)
 	block(holder, Vector3(0, 0.25, 0) * s, Vector3(0.92, 0.5, 0.92) * s, color)
 	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.25))
+	var index = COLORS.find(color)
+	if index >= 0 and index < MARKS.size():
+		for m in MARKS[index]:
+			block(holder, Vector3(m[0], 0.61, m[1]) * s, Vector3(m[2], 0.04, m[3]) * s, color.darkened(0.5))
 	return holder
 
 # Four small cubes in different colours
@@ -246,6 +330,9 @@ func refresh():
 	energy_label.text = "PRISM ENERGY " + str(logic.energy) + " / 100"
 	if not over and not any_piece_fits():
 		energy_label.text = "NO MOVES - USE A POWER"
+	toggles[0].text = "SOUND " + ("ON" if sound_on else "OFF")
+	toggles[1].text = "MUSIC " + ("ON" if music_on else "OFF")
+	toggles[2].text = "MOTION " + ("ON" if motion_on else "OFF")
 	for i in ABILITIES.size():
 		var a = ABILITIES[i]
 		buttons[i].text = ("> " if mode == i else "") + a.name + "  " + str(a.cost)
@@ -256,6 +343,15 @@ func _input(event):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
 		if event.pressed:
+			# Browsers only allow audio after the first touch
+			update_music()
+			if pointer.y < 190 and (pointer.x < 200 or pointer.x > 520):
+				if pointer.x > 520:
+					press_toggle(2)
+				else:
+					press_toggle(0 if pointer.y < 137 else 1)
+				refresh()
+				return
 			if over:
 				restart()
 				return
@@ -292,6 +388,8 @@ func drop():
 	check_over()
 
 func burst(cell, color):
+	if not motion_on:
+		return
 	var node = block(self, Vector3(cell.x + 0.5, 0.4, cell.y + 0.5), Vector3.ONE * 0.8, color.lightened(0.4))
 	var t = create_tween().set_parallel()
 	t.tween_property(node, "position:y", 2.0, 0.4)
@@ -300,6 +398,8 @@ func burst(cell, color):
 	t.chain().tween_callback(node.queue_free)
 
 func beep(freq, seconds):
+	if not sound_on:
+		return
 	var rate = 22050
 	var count = int(rate * seconds)
 	var data = PackedByteArray()
