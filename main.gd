@@ -83,6 +83,21 @@ var music = AudioStreamPlayer.new()
 var menu = CanvasLayer.new()
 var screen = ""
 var start_best = 0
+var level = -1
+var moves = 0
+var unlocked = 0
+const LEVELS = [
+	{"moves": 15, "lines": 3},
+	{"moves": 18, "score": 150},
+	{"moves": 22, "ice": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]},
+	{"moves": 25, "crystals": [Vector2i(1, 1), Vector2i(6, 1), Vector2i(1, 6), Vector2i(6, 6)]},
+	{"moves": 22, "lines": 8},
+	{"moves": 24, "ice": [Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3), Vector2i(6, 3)]},
+	{"moves": 30, "crystals": [Vector2i(3, 0), Vector2i(4, 0), Vector2i(0, 3), Vector2i(0, 4), Vector2i(7, 3), Vector2i(7, 4), Vector2i(3, 7), Vector2i(4, 7)]},
+	{"moves": 30, "score": 400},
+	{"moves": 35, "ice": [Vector2i(0, 0), Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3), Vector2i(4, 4), Vector2i(5, 5), Vector2i(6, 6), Vector2i(7, 7)]},
+	{"moves": 35, "ice": [Vector2i(2, 2), Vector2i(5, 2), Vector2i(2, 5), Vector2i(5, 5)], "crystals": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]}
+]
 enum {HAMMER, BOMB, LIGHTNING, SHUFFLE, RAINBOW}
 const ABILITIES = [
 	{"name": "HAMMER", "cost": 30},
@@ -178,24 +193,53 @@ func show_screen(which):
 		label(menu, "BLOCKVERSE", 170, 92, Color("ffe14d"))
 		label(menu, "BEST " + str(best), 300, 34, Color("ffd0ec"))
 		sticker_row(390)
-		button("CONTINUE" if logic.score > 0 and not over else "PLAY", "PLAY", "#12c95b", 540, play)
-		toggle_buttons(700)
+		button("CLASSIC", "PLAY", "#12c95b", 540, play_classic)
+		button("ADVENTURE", "HOME", "#9b45ff", 660, show_screen.bind("map"))
+		toggle_buttons(810)
+	elif which == "map":
+		label(menu, "ADVENTURE", 130, 72, Color("ffe14d"))
+		for i in LEVELS.size():
+			var open = i <= unlocked
+			var text = str(i + 1) if open else "LOCKED"
+			var b = button(text, "PLAY", "#12c95b" if i < unlocked else "#ff9f0a", 280 + 130 * (i / 2), start_level.bind(i))
+			b.position.x = 130 + 250 * (i % 2)
+			b.size.x = 210
+			b.disabled = not open
+			if not open:
+				b.icon = null
+		button("HOME", "HOME", "#9b45ff", 1000, show_screen.bind("home"))
 	elif which == "pause":
 		label(menu, "PAUSED", 200, 72, Color("ffe14d"))
 		sticker_row(310)
 		button("RESUME", "PLAY", "#12c95b", 450, show_screen.bind(""))
-		button("NEW GAME", "AGAIN", "#ff9f0a", 570, new_game)
+		button("RESTART" if level >= 0 else "NEW GAME", "AGAIN", "#ff9f0a", 570, new_game)
 		toggle_buttons(720)
 		button("HOME", "HOME", "#9b45ff", 1100, show_screen.bind("home"))
+	elif which == "win":
+		label(menu, "LEVEL " + str(level + 1) + " DONE!", 190, 70, Color("ffe14d"))
+		var star = picture(menu, sticker_textures[1], Vector2(260, 320), 200)
+		bounce(star, 0.0)
+		label(menu, str(logic.score), 560, 100)
+		if level + 1 < LEVELS.size():
+			button("NEXT LEVEL", "PLAY", "#12c95b", 760, start_level.bind(level + 1))
+		button("MAP", "HOME", "#9b45ff", 890, show_screen.bind("map"))
+		fanfare(523.0, [1.0, 1.25, 1.5, 2.0, 1.5, 2.0])
 	else:
-		label(menu, "GAME OVER", 180, 80, Color("ffe14d"))
-		var star = picture(menu, sticker_textures[1], Vector2(260, 300), 200)
+		var title = "GAME OVER"
+		if level >= 0:
+			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
+		label(menu, title, 180, 72, Color("ffe14d"))
+		var star = picture(menu, sticker_textures[3], Vector2(260, 300), 200)
 		bounce(star, 0.0)
 		label(menu, str(logic.score), 520, 120)
-		var new_best = logic.score > start_best
-		label(menu, "NEW BEST!" if new_best else "BEST " + str(best), 670, 40, Color("7dffb0"))
-		button("PLAY AGAIN", "AGAIN", "#12c95b", 790, new_game)
-		button("HOME", "HOME", "#9b45ff", 920, show_screen.bind("home"))
+		if level < 0:
+			var new_best = logic.score > start_best
+			label(menu, "NEW BEST!" if new_best else "BEST " + str(best), 670, 40, Color("7dffb0"))
+			button("PLAY AGAIN", "AGAIN", "#12c95b", 790, new_game)
+			button("HOME", "HOME", "#9b45ff", 920, show_screen.bind("home"))
+		else:
+			button("TRY AGAIN", "AGAIN", "#12c95b", 790, new_game)
+			button("MAP", "HOME", "#9b45ff", 920, show_screen.bind("map"))
 		fanfare(330.0, [1.5, 1.25, 1.0, 0.75])
 
 func sticker_row(y):
@@ -226,10 +270,11 @@ func button(value, glyph, color, y, action):
 	style.set_corner_radius_all(46)
 	style.border_width_bottom = 9
 	style.border_color = Color(color).darkened(0.35)
-	for state in ["normal", "hover", "pressed"]:
+	for state in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(state, style)
 	menu.add_child(b)
 	b.pressed.connect(action)
+	return b
 
 func toggle_buttons(y):
 	button("SOUND " + ("ON" if sound_on else "OFF"), "SOUND", "#1493ff" if sound_on else "#6b6390", y, press_toggle.bind(0))
@@ -330,10 +375,47 @@ func make_rounded_box():
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
-func play():
-	if over:
+# Continues the classic game in progress, or starts one
+func play_classic():
+	if level >= 0 or over:
+		level = -1
 		restart()
 	show_screen("")
+
+func start_level(i):
+	level = i
+	restart()
+	show_screen("")
+
+func goal_met():
+	var goal = LEVELS[level]
+	if goal.has("lines"):
+		return logic.lines_cleared >= goal.lines
+	if goal.has("score"):
+		return logic.score >= goal.score
+	return logic.ice.is_empty() and logic.crystals.is_empty()
+
+func goal_text():
+	var goal = LEVELS[level]
+	if goal.has("lines"):
+		return "LINES " + str(mini(logic.lines_cleared, goal.lines)) + "/" + str(goal.lines)
+	if goal.has("score"):
+		return "SCORE " + str(goal.score)
+	var parts = []
+	if goal.has("ice"):
+		parts.append("ICE " + str(logic.ice.size()))
+	if goal.has("crystals"):
+		parts.append("CRYSTALS " + str(logic.crystals.size()))
+	return "  ".join(parts)
+
+func unlock_next():
+	if level + 1 <= unlocked:
+		return
+	unlocked = level + 1
+	var cfg = ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("adventure", "unlocked", unlocked)
+	cfg.save(SETTINGS)
 
 func new_game():
 	restart()
@@ -345,6 +427,7 @@ func load_settings():
 		sound_on = cfg.get_value("game", "sound", true)
 		music_on = cfg.get_value("game", "music", true)
 		motion_on = cfg.get_value("game", "motion", true)
+		unlocked = cfg.get_value("adventure", "unlocked", 0)
 
 func press_toggle(i):
 	if i == 0:
@@ -354,6 +437,7 @@ func press_toggle(i):
 	else:
 		motion_on = not motion_on
 	var cfg = ConfigFile.new()
+	cfg.load(SETTINGS)
 	cfg.set_value("game", "sound", sound_on)
 	cfg.set_value("game", "music", music_on)
 	cfg.set_value("game", "motion", motion_on)
@@ -405,6 +489,8 @@ func vibrate(ms):
 
 func check_over():
 	over = logic.energy < ABILITIES[HAMMER].cost and not any_piece_fits()
+	if level >= 0 and moves <= 0:
+		over = true
 
 func use_ability():
 	# Rainbow targets an empty socket; the others target the top of a cube
@@ -463,10 +549,9 @@ func commit(shape_id, at, color, mult = 1):
 	var before = logic.score
 	logic.place(shape_id, at, color, mult)
 	var count = 0
-	var cleared = false
+	var cleared = logic.last_lines > 0
 	for cell in filled:
 		if logic.grid[cell.y][cell.x] == -1:
-			cleared = true
 			count += 1
 			burst(cell, COLORS[filled[cell]])
 	if cleared:
@@ -481,7 +566,7 @@ func commit(shape_id, at, color, mult = 1):
 		vibrate(40)
 	else:
 		tone(330.0, 0.1, 2.0)
-	if logic.score > best:
+	if level < 0 and logic.score > best:
 		best = logic.score
 		FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 
@@ -501,6 +586,9 @@ func label(parent, value, y, size, color = Color.WHITE):
 func restart():
 	logic.reset()
 	start_best = best
+	if level >= 0:
+		logic.load_level(LEVELS[level])
+		moves = LEVELS[level].moves
 	pieces = logic.new_pieces()
 	over = false
 	drag = -1
@@ -512,6 +600,8 @@ func material(color):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = 0.2
+		if color.a < 1.0:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		materials[color] = m
 	return materials[color]
 
@@ -566,7 +656,13 @@ func refresh():
 		for x in logic.SIZE:
 			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("2b2f55"))
 			if logic.grid[y][x] != -1:
-				cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
+				var holder = cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
+				if logic.ice.has(Vector2i(x, y)):
+					var shell = block(holder, Vector3(0, 0.36, 0), Vector3(1.0, 0.76, 1.0), Color(0.82, 0.95, 1.0, 0.6))
+					shell.mesh = rounded
+				if logic.crystals.has(Vector2i(x, y)):
+					var gem = block(holder, Vector3(0, 0.9, 0), Vector3.ONE * 0.34, Color("7df9ff"))
+					gem.rotation_degrees = Vector3(35, 45, 0)
 	for i in 3:
 		var p = pieces[i]
 		if p == null or i == drag:
@@ -586,6 +682,8 @@ func refresh():
 			cube(corner + Vector3(c.x + 0.5, 1.0, c.y + 0.5), 1.0, COLORS[p.color])
 	score_label.text = str(logic.score)
 	best_label.text = "BEST " + str(best)
+	if level >= 0:
+		best_label.text = "LEVEL " + str(level + 1) + "   MOVES " + str(moves) + "   " + goal_text()
 	energy_label.text = "PRISM ENERGY " + str(logic.energy) + " / 100"
 	energy_fill.size.x = 592.0 * logic.energy / 100.0
 	if not over and not any_piece_fits():
@@ -596,8 +694,12 @@ func refresh():
 		buttons[i].text = a.name + " " + str(a.cost)
 		ability_icons[i].modulate = Color.WHITE if affordable else Color(0.55, 0.5, 0.65, 0.8)
 		ability_icons[i].scale = Vector2.ONE * (1.2 if mode == i else 1.0)
-	if over and screen == "":
-		show_screen("over")
+	if screen == "":
+		if level >= 0 and goal_met():
+			unlock_next()
+			show_screen("win")
+		elif over:
+			show_screen("over")
 
 func _input(event):
 	# Browsers only allow audio after the first touch
@@ -638,6 +740,7 @@ func drop():
 		return
 	commit(p.shape, at, p.color)
 	pieces[slot] = null
+	moves -= 1
 	if pieces.count(null) == 3:
 		pieces = logic.new_pieces()
 	check_over()

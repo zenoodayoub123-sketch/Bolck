@@ -13,8 +13,34 @@ var grid = []
 var score = 0
 var combo = 0
 var energy = 0
+var ice = {}
+var crystals = {}
+var lines_cleared = 0
+var last_lines = 0
+
+# Fills the board for an adventure level
+func load_level(level):
+	for cell in level.get("ice", []) + level.get("crystals", []):
+		grid[cell.y][cell.x] = (cell.x + cell.y) % 5
+	for cell in level.get("ice", []):
+		ice[cell] = true
+	for cell in level.get("crystals", []):
+		crystals[cell] = true
+
+# Hits one filled cell: ice cracks first, otherwise the block goes
+func hit(p, removed):
+	removed[p] = grid[p.y][p.x]
+	if ice.has(p):
+		ice.erase(p)
+	else:
+		grid[p.y][p.x] = -1
+		crystals.erase(p)
 
 func reset():
+	ice = {}
+	crystals = {}
+	lines_cleared = 0
+	last_lines = 0
 	energy = 0
 	score = 0
 	combo = 0
@@ -67,12 +93,19 @@ func place(shape_id, at, color, mult = 1):
 				full = false
 		if full:
 			cols.append(i)
+	# A cell where a row and a column cross is hit once
+	var targets = {}
 	for y in rows:
-		grid[y].fill(-1)
+		for x in SIZE:
+			targets[Vector2i(x, y)] = true
 	for x in cols:
 		for y in SIZE:
-			grid[y][x] = -1
+			targets[Vector2i(x, y)] = true
+	for p in targets:
+		hit(p, {})
 	var lines = rows.size() + cols.size()
+	last_lines = lines
+	lines_cleared += lines
 	if lines > 0:
 		combo += 1
 		energy = mini(energy + 20 * lines, 100)
@@ -88,8 +121,7 @@ func blast(at, radius, cost):
 	for y in range(at.y - radius, at.y + radius + 1):
 		for x in range(at.x - radius, at.x + radius + 1):
 			if x >= 0 and y >= 0 and x < SIZE and y < SIZE and grid[y][x] != -1:
-				removed[Vector2i(x, y)] = grid[y][x]
-				grid[y][x] = -1
+				hit(Vector2i(x, y), removed)
 	if not removed.is_empty():
 		energy -= cost
 	return removed
@@ -101,9 +133,8 @@ func lightning(at, cost):
 		return removed
 	for i in SIZE:
 		for p in [Vector2i(i, at.y), Vector2i(at.x, i)]:
-			if grid[p.y][p.x] != -1:
-				removed[p] = grid[p.y][p.x]
-				grid[p.y][p.x] = -1
+			if grid[p.y][p.x] != -1 and not removed.has(p):
+				hit(p, removed)
 	if not removed.is_empty():
 		energy -= cost
 	return removed
