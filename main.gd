@@ -6,6 +6,8 @@ const LIFT = 160.0
 const COLORS = [Color("d9486b"), Color("dd9a2c"), Color("1e9e78"), Color("2f7dd1"), Color("7c5cc9"), Color("dfe6f2")]
 const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
+const GAME = "user://game.save"
+const LOGIC_FIELDS = ["grid", "score", "combo", "energy", "ice", "crystals", "lines_cleared", "bombs"]
 const SETTINGS = "user://settings.cfg"
 # The mark of the game: an isometric cube
 const LOGO = '<path d="M64 8L114 36L64 64L14 36Z" fill="#4cc9f0"/><path d="M14 36L64 64V120L14 92Z" fill="#2f7dd1"/><path d="M114 36L64 64V120L114 92Z" fill="#7c5cc9"/><path d="M64 8L114 36V92L64 120L14 92V36ZM14 36L64 64L114 36M64 64V120" stroke="#eef3ff" stroke-width="3" fill="none" stroke-linejoin="round"/>'
@@ -78,6 +80,7 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
+	"CONTINUE": "إكمال اللعب", "SETTINGS": "الإعدادات",
 	"PREV": "السابق", "NEXT": "التالي", "MY LEVEL": "مرحلتي",
 	"BEST": "الأفضل", "BLAST BEST": "أفضل تفجير", "PRISM ENERGY": "طاقة المنشور",
 	"NO MOVES - USE A POWER": "لا حركة متاحة، استخدم قدرة",
@@ -191,20 +194,36 @@ func show_screen(which):
 	shade.color = Color(0.03, 0.05, 0.10, 0.94)
 	shade.size = Vector2(720, 1280)
 	menu.add_child(shade)
-	if which == "home" or which == "pause":
+	if which == "home":
+		var art = TextureRect.new()
+		art.texture = load("res://loading.png")
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(art)
+		var panel = ColorRect.new()
+		panel.color = Color(0.07, 0.09, 0.27, 0.97)
+		panel.position = Vector2(0, 560)
+		panel.size = Vector2(720, 720)
+		menu.add_child(panel)
+	if which == "home" or which == "pause" or which == "settings":
 		var lang = button("", "MOTION", "#8b95ad", 40, press_toggle.bind(3))
 		lang.icon = null
 		lang.text = "English" if arabic else "العربية"
 		lang.position.x = 500
 		lang.size = Vector2(190, 70)
 	if which == "home":
-		label(menu, "BLOCKVERSE", 170, 92, Color("eef3ff"))
-		label(menu, say("BEST") + " " + str(best), 300, 34, Color("8b95ad"))
-		picture(menu, logo_texture, Vector2(285, 360), 150)
-		button("CLASSIC", "PLAY", "#3fc49a", 520, play_classic)
-		button("BLAST", "BOMB", "#e0607e", 630, play_blast)
-		button("ADVENTURE", "HOME", "#9b86f0", 740, open_map)
-		toggle_buttons(870)
+		var resume = button("CONTINUE", "PLAY", "#3fc49a", 590, continue_game)
+		var saved = FileAccess.file_exists(GAME)
+		resume.disabled = not saved
+		paint(resume, "#25b86f" if saved else "#4a5266")
+		paint(button("CLASSIC", "PLAY", "#2f7dd1", 705, play_classic), "#1f86e5")
+		paint(button("BLAST", "BOMB", "#e0607e", 820, play_blast), "#e8485f")
+		paint(button("ADVENTURE", "HOME", "#9b86f0", 935, open_map), "#8a5be0")
+		paint(button("SETTINGS", "MOTION", "#d9a441", 1050, show_screen.bind("settings")), "#e8981c")
+		label(menu, say("BEST") + " " + str(best), 1180, 32, Color("f2d28a"))
+	elif which == "settings":
+		label(menu, "SETTINGS", 200, 72, Color("eef3ff"))
+		toggle_buttons(450)
+		button("HOME", "HOME", "#9b86f0", 900, show_screen.bind("home"))
 	elif which == "map":
 		label(menu, "ADVENTURE", 110, 72, Color("eef3ff"))
 		var first = map_page * 20
@@ -442,6 +461,45 @@ func page_button(value, x, y, step):
 func current_best():
 	return best_blast if blast_mode else best
 
+# The game in progress is written after every move
+func save_game():
+	if over or (level >= 0 and goal_met()):
+		DirAccess.remove_absolute(GAME)
+		return
+	var state = {}
+	for key in LOGIC_FIELDS:
+		state[key] = logic.get(key)
+	var f = FileAccess.open(GAME, FileAccess.WRITE)
+	if f != null:
+		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "logic": state})
+
+func continue_game():
+	var f = FileAccess.open(GAME, FileAccess.READ)
+	if f == null:
+		return
+	var d = f.get_var()
+	if not d is Dictionary:
+		return
+	level = d.level
+	blast_mode = d.blast
+	restart()
+	for key in LOGIC_FIELDS:
+		logic.set(key, d.logic[key])
+	pieces = d.pieces
+	moves = d.moves
+	start_best = d.start_best
+	show_screen("")
+	refresh()
+
+func paint(b, color):
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(color)
+	style.set_corner_radius_all(30)
+	style.border_width_bottom = 8
+	style.border_color = Color(color).darkened(0.35)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(state, style)
+
 func goal_met():
 	var goal = current_level
 	if goal.has("lines"):
@@ -582,6 +640,7 @@ func use_ability():
 		confetti(30)
 	mode = -1
 	check_over()
+	save_game()
 
 func press_ability(i):
 	if logic.energy < ABILITIES[i].cost:
@@ -592,6 +651,7 @@ func press_ability(i):
 		add_bombs()
 		fanfare(440.0, [1.0, 1.5, 1.2, 1.8, 2.0])
 		check_over()
+		save_game()
 	else:
 		mode = i if mode != i else -1
 
@@ -850,6 +910,7 @@ func drop():
 		pieces = logic.new_pieces()
 		add_bombs()
 	check_over()
+	save_game()
 
 func burst(cell, color):
 	if not motion_on:
