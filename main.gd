@@ -1,6 +1,7 @@
 extends Node3D
 
 const Logic = preload("res://board_logic.gd")
+const AuthJS = preload("res://auth_js.gd")
 const SLOT_Y = 1040.0
 const LIFT = 160.0
 const COLORS = [Color("d9486b"), Color("dd9a2c"), Color("1e9e78"), Color("2f7dd1"), Color("7c5cc9"), Color("dfe6f2")]
@@ -201,7 +202,7 @@ func _ready():
 	show_screen("home")
 	load_font()
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://auth.js"), true)
+		JavaScriptBridge.eval(AuthJS.CODE, true)
 		var timer = Timer.new()
 		timer.autostart = true
 		timer.timeout.connect(check_account)
@@ -592,7 +593,9 @@ func home_screen():
 
 func open_account():
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.bv && bv.open()", true)
+		if not JavaScriptBridge.eval("window.bv ? (bv.open(), true) : false", true):
+			JavaScriptBridge.eval(AuthJS.CODE, true)
+			JavaScriptBridge.eval("window.bv && bv.open()", true)
 	else:
 		show_screen("login")
 
