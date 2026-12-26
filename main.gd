@@ -89,7 +89,7 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
-	"PLAY NOW": "العب الآن", "CHALLENGE": "تحدي الأصدقاء", "FIND FRIENDS": "ابحث عن أصدقاء", "REWARDS": "المكافآت", "TASKS": "المهام", "LEADERS": "المتصدرين", "FRIENDS": "الأصدقاء", "SHOP": "المتجر", "AWARDS": "الإنجازات", "MAIN": "الرئيسية", "EVENTS": "الأحداث", "PROFILE": "ملفي", "GUEST": "ضيف - سجّل الدخول", "SOON": "قريبًا", "RECORDS": "سجلاتك", "HIGH SCORE": "أعلى نتيجة", "SIGN IN": "سجّل الدخول", "NEEDS ACCOUNT": "هذه الميزة تحتاج حسابًا", "GUEST PLAY": "تابع اللعب كضيف", "CHOOSE": "اختر النمط", "GOOGLE SOON": "غوغل (قريبًا)", "EMAIL SOON": "الإيميل (قريبًا)",
+	"PLAY NOW": "العب الآن", "CHALLENGE": "تحدي الأصدقاء", "FIND FRIENDS": "ابحث عن أصدقاء", "REWARDS": "المكافآت", "TASKS": "المهام", "LEADERS": "المتصدرين", "FRIENDS": "الأصدقاء", "SHOP": "المتجر", "AWARDS": "الإنجازات", "MAIN": "الرئيسية", "EVENTS": "الأحداث", "PROFILE": "ملفي", "GUEST": "ضيف - سجّل الدخول", "SOON": "قريبًا", "RECORDS": "سجلاتك", "HIGH SCORE": "أعلى نتيجة", "SIGN IN": "سجّل الدخول", "NEEDS ACCOUNT": "هذه الميزة تحتاج حسابًا", "GUEST PLAY": "تابع اللعب كضيف", "CHOOSE": "اختر النمط", "GOOGLE SOON": "غوغل (قريبًا)", "EMAIL SOON": "الإيميل (قريبًا)", "FACEBOOK SOON": "فيسبوك (قريبًا)",
 	"CONTINUE": "إكمال اللعب", "SETTINGS": "الإعدادات",
 	"PREV": "السابق", "NEXT": "التالي", "MY LEVEL": "مرحلتي",
 	"BEST": "الأفضل", "BLAST BEST": "أفضل تفجير", "PRISM ENERGY": "طاقة المنشور",
@@ -230,7 +230,8 @@ func show_screen(which):
 		label(menu, "NEEDS ACCOUNT", 390, 32, Color("8b95ad"))
 		button("GOOGLE SOON", "USER", "#4a5266", 520, soon).disabled = true
 		button("EMAIL SOON", "USER", "#4a5266", 640, soon).disabled = true
-		paint(button("GUEST PLAY", "PLAY", "#3fc49a", 820, show_screen.bind("home")), "#1f9d72")
+		button("FACEBOOK SOON", "USER", "#4a5266", 760, soon).disabled = true
+		paint(button("GUEST PLAY", "PLAY", "#3fc49a", 900, show_screen.bind("home")), "#1f9d72")
 	elif which == "settings":
 		label(menu, "SETTINGS", 200, 72, Color("eef3ff"))
 		toggle_buttons(450)
