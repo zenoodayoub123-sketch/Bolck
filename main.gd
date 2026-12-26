@@ -218,8 +218,9 @@ func _ready():
 	menu.layer = 2
 	add_child(menu)
 	background.set_shader_parameter("speed", 1.0 if motion_on else 0.0)
-	music.stream = make_music()
 	add_child(music)
+	# Built after the first screen is up, so the game opens sooner
+	get_tree().create_timer(1.0).timeout.connect(prepare_music)
 	meta.load(META)
 	apply_theme()
 	restart()
@@ -1090,7 +1091,13 @@ func press_toggle(i):
 	refresh()
 	show_screen(screen)
 
+func prepare_music():
+	music.stream = make_music()
+	update_music()
+
 func update_music():
+	if music.stream == null:
+		return
 	if not music_on:
 		music.stop()
 	elif not music.playing:
