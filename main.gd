@@ -1,8 +1,6 @@
-extends Node2D
+extends Node3D
 
 const Logic = preload("res://board_logic.gd")
-const CELL = 80.0
-const ORIGIN = Vector2(40, 220)
 const SLOT_Y = 1040.0
 const LIFT = 160.0
 const COLORS = [Color("ff5c7a"), Color("ffb020"), Color("2ed6a1"), Color("3da9fc"), Color("a66cff")]
@@ -15,29 +13,143 @@ var pointer = Vector2.ZERO
 var best = 0
 var over = false
 
+var camera = Camera3D.new()
+var stage = Node3D.new()
+var box = BoxMesh.new()
+var materials = {}
+var score_label
+var best_label
+var over_label
+
 func _ready():
 	randomize()
 	if FileAccess.file_exists(SAVE):
 		best = FileAccess.open(SAVE, FileAccess.READ).get_32()
+	var env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("14162b")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.45
+	var world = WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
+	var sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.light_energy = 0.9
+	sun.shadow_enabled = true
+	add_child(sun)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.size = 9.0
+	var angle = deg_to_rad(65)
+	camera.position = Vector3(4, 0, 5.38) + Vector3(0, sin(angle), cos(angle)) * 20
+	camera.rotation_degrees.x = -65
+	add_child(camera)
+	add_child(stage)
+	var hud = CanvasLayer.new()
+	add_child(hud)
+	label(hud, "BLOCKVERSE", 30, 48, Color("3da9fc"))
+	score_label = label(hud, "", 90, 64)
+	best_label = label(hud, "", 170, 28, Color("9aa0c3"))
+	over_label = label(hud, "", 500, 54, Color("ffb020"))
 	restart()
+
+func label(parent, value, y, size, color = Color.WHITE):
+	var l = Label.new()
+	l.text = value
+	l.position = Vector2(0, y)
+	l.size.x = 720
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", Color("14162b"))
+	parent.add_child(l)
+	return l
 
 func restart():
 	logic.reset()
 	pieces = logic.new_pieces()
 	over = false
 	drag = -1
-	queue_redraw()
+	refresh()
+
+func material(color):
+	if not materials.has(color):
+		var m = StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.35
+		materials[color] = m
+	return materials[color]
+
+func block(parent, pos, size, color):
+	var node = MeshInstance3D.new()
+	node.mesh = box
+	node.material_override = material(color)
+	node.scale = size
+	node.position = pos
+	parent.add_child(node)
+	return node
+
+func cube(pos, s, color):
+	var holder = Node3D.new()
+	holder.position = pos
+	stage.add_child(holder)
+	block(holder, Vector3(0, 0.25, 0) * s, Vector3(0.92, 0.5, 0.92) * s, color)
+	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.25))
+	return holder
+
+# Screen point to a point on the board plane
+func to_world(screen):
+	return Plane(Vector3.UP, 0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+
+func extent(shape_id):
+	var e = Vector2.ZERO
+	for c in logic.cells(shape_id):
+		e = e.max(Vector2(c) + Vector2.ONE)
+	return e
+
+func drag_corner(shape_id):
+	var e = extent(shape_id)
+	return to_world(pointer - Vector2(0, LIFT)) - Vector3(e.x, 0, e.y) / 2.0
 
 func target_cell(shape_id):
-	var extent = Vector2.ZERO
-	for c in logic.cells(shape_id):
-		extent = extent.max(Vector2(c) + Vector2.ONE)
-	var top_left = pointer - Vector2(0, LIFT) - extent * CELL / 2.0
-	return Vector2i(((top_left - ORIGIN) / CELL).round())
+	var p = drag_corner(shape_id)
+	return Vector2i(Vector2(p.x, p.z).round())
+
+func refresh():
+	for n in stage.get_children():
+		n.queue_free()
+	for y in logic.SIZE:
+		for x in logic.SIZE:
+			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("2b2f55"))
+			if logic.grid[y][x] != -1:
+				cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
+	for i in 3:
+		var p = pieces[i]
+		if p == null or i == drag:
+			continue
+		var e = extent(p.shape)
+		var start = to_world(Vector2(120 + 240 * i, SLOT_Y)) - Vector3(e.x, 0, e.y) * 0.25
+		for c in logic.cells(p.shape):
+			cube(start + Vector3(c.x + 0.5, 0, c.y + 0.5) * 0.5, 0.5, COLORS[p.color])
+	if drag >= 0:
+		var p = pieces[drag]
+		var at = target_cell(p.shape)
+		var ok = logic.can_place(p.shape, at)
+		var corner = drag_corner(p.shape)
+		for c in logic.cells(p.shape):
+			if ok:
+				block(stage, Vector3(at.x + c.x + 0.5, 0.03, at.y + c.y + 0.5), Vector3(0.9, 0.06, 0.9), COLORS[p.color].lightened(0.5))
+			cube(corner + Vector3(c.x + 0.5, 1.0, c.y + 0.5), 1.0, COLORS[p.color])
+	score_label.text = str(logic.score)
+	best_label.text = "BEST " + str(best)
+	over_label.text = "GAME OVER\nTAP TO PLAY AGAIN" if over else ""
 
 func _input(event):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		pointer = get_global_mouse_position()
+		pointer = event.position
 		if event.pressed:
 			if over:
 				restart()
@@ -48,74 +160,64 @@ func _input(event):
 					drag = i
 		elif drag >= 0:
 			drop()
-		queue_redraw()
+		refresh()
 	elif event is InputEventMouseMotion and drag >= 0:
-		pointer = get_global_mouse_position()
-		queue_redraw()
+		pointer = event.position
+		refresh()
 
 func drop():
 	var p = pieces[drag]
 	var at = target_cell(p.shape)
-	if logic.can_place(p.shape, at):
-		logic.place(p.shape, at, p.color)
-		pieces[drag] = null
-		if pieces.count(null) == 3:
-			pieces = logic.new_pieces()
-		if logic.score > best:
-			best = logic.score
-			FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
-		over = true
-		for q in pieces:
-			if q != null and logic.fits_anywhere(q.shape):
-				over = false
 	drag = -1
-
-func cube(pos, size, color):
-	var gap = size * 0.04
-	var r = Rect2(pos + Vector2(gap, gap), Vector2(size - gap * 2, size - gap * 2))
-	draw_rect(r, color.darkened(0.35))
-	draw_rect(Rect2(r.position, r.size * Vector2(1, 0.86)), color.lightened(0.25))
-	draw_rect(r.grow(-size * 0.12), color)
-
-func text(value, y, size, color = Color.WHITE):
-	draw_string(ThemeDB.fallback_font, Vector2(0, y), value, HORIZONTAL_ALIGNMENT_CENTER, 720, size, color)
-
-func _draw():
-	draw_rect(Rect2(0, 0, 720, 1280), Color("14162b"))
-	text("BLOCKVERSE", 70, 48, Color("3da9fc"))
-	text(str(logic.score), 140, 64)
-	text("BEST " + str(best), 185, 28, Color("9aa0c3"))
+	if not logic.can_place(p.shape, at):
+		return
+	var filled = {}
 	for y in logic.SIZE:
 		for x in logic.SIZE:
-			var pos = ORIGIN + Vector2(x, y) * CELL
-			var v = logic.grid[y][x]
-			if v == -1:
-				draw_rect(Rect2(pos + Vector2(3, 3), Vector2(74, 74)), Color("232645"))
-			else:
-				cube(pos, CELL, COLORS[v])
-	for i in 3:
-		var p = pieces[i]
-		if p == null or i == drag:
-			continue
-		var extent = Vector2.ZERO
-		for c in logic.cells(p.shape):
-			extent = extent.max(Vector2(c) + Vector2.ONE)
-		var start = Vector2(120 + 240 * i, SLOT_Y) - extent * 20.0
-		for c in logic.cells(p.shape):
-			cube(start + Vector2(c) * 40.0, 40.0, COLORS[p.color])
-	if drag >= 0:
-		var p = pieces[drag]
-		var at = target_cell(p.shape)
-		var ok = logic.can_place(p.shape, at)
-		var extent = Vector2.ZERO
-		for c in logic.cells(p.shape):
-			extent = extent.max(Vector2(c) + Vector2.ONE)
-		for c in logic.cells(p.shape):
-			if ok:
-				draw_rect(Rect2(ORIGIN + Vector2(at + c) * CELL, Vector2(CELL, CELL)), Color(1, 1, 1, 0.25))
-			cube(pointer - Vector2(0, LIFT) - extent * CELL / 2.0 + Vector2(c) * CELL, CELL, COLORS[p.color])
-	if over:
-		draw_rect(Rect2(0, 0, 720, 1280), Color(0, 0, 0, 0.7))
-		text("GAME OVER", 580, 72)
-		text("SCORE " + str(logic.score), 660, 40)
-		text("TAP TO PLAY AGAIN", 740, 30, Color("ffb020"))
+			if logic.grid[y][x] != -1:
+				filled[Vector2i(x, y)] = logic.grid[y][x]
+	for c in logic.cells(p.shape):
+		filled[at + c] = p.color
+	logic.place(p.shape, at, p.color)
+	var cleared = false
+	for cell in filled:
+		if logic.grid[cell.y][cell.x] == -1:
+			cleared = true
+			burst(cell, COLORS[filled[cell]])
+	beep(880 if cleared else 330, 0.25 if cleared else 0.08)
+	pieces[pieces.find(p)] = null
+	if pieces.count(null) == 3:
+		pieces = logic.new_pieces()
+	if logic.score > best:
+		best = logic.score
+		FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
+	over = true
+	for q in pieces:
+		if q != null and logic.fits_anywhere(q.shape):
+			over = false
+
+func burst(cell, color):
+	var node = block(self, Vector3(cell.x + 0.5, 0.4, cell.y + 0.5), Vector3.ONE * 0.8, color.lightened(0.4))
+	var t = create_tween().set_parallel()
+	t.tween_property(node, "position:y", 2.0, 0.4)
+	t.tween_property(node, "rotation:y", PI, 0.4)
+	t.tween_property(node, "scale", Vector3.ZERO, 0.4).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(node.queue_free)
+
+func beep(freq, seconds):
+	var rate = 22050
+	var count = int(rate * seconds)
+	var data = PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var fade = 1.0 - float(i) / count
+		data.encode_s16(i * 2, int(sin(TAU * freq * i / rate) * fade * 9000))
+	var wav = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = data
+	var player = AudioStreamPlayer.new()
+	player.stream = wav
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
