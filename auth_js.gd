@@ -4,7 +4,7 @@ const CODE = r"""
 (function(){
 if(window.bv)return;
 var cfg={apiKey:"AIzaSyCxWmMrae3-TznZW9VlQtOSsC6xiC1xSqA",authDomain:"block-defff.firebaseapp.com",projectId:"block-defff",appId:"1:850488046275:web:7734286635677ec85a6876"};
-var user=null,auth=null;
+var user=null,auth=null,pending=null,won=[];
 function add(tag,attr){var e=document.createElement(tag);Object.assign(e,attr);document.head.appendChild(e);return e}
 add('link',{rel:'stylesheet',href:'https://fonts.googleapis.com/css2?family=Tajawal:wght@500;800&display=swap'});
 add('style',{textContent:'#bva{position:fixed;inset:0;z-index:50;display:none;overflow:auto;background:linear-gradient(#0b0f2e,#2a1458);color:#fff;font-family:Tajawal,sans-serif;direction:rtl;text-align:center}#bva div{max-width:340px;margin:auto;padding:40px 20px}#bva h1{font-size:32px;margin:0;color:#ffd83d;direction:ltr}#bva input,#bva button{box-sizing:border-box;width:100%;margin-top:12px;padding:14px;border-radius:14px;border:1px solid #5c63b8;font:800 16px Tajawal,sans-serif}#bva input{background:#151a44;color:#fff}#bva button{background:#2b3278;color:#fff;display:flex;gap:10px;align-items:center;justify-content:center}#bva .w{background:#fff;color:#222}#bva .y{background:#f5a312}#bva .r{background:#a82c48}#bva button:disabled{opacity:.5}#bva img{width:96px;height:96px;border-radius:50%}#bva article{margin-top:12px;padding:12px;border-radius:16px;background:#1b2150;display:flex;flex-direction:column;align-items:center;gap:6px}#bva article img{width:48px;height:48px}#bva nav{display:flex;gap:8px;width:100%}#bva nav button{margin:0}#bva div div{padding:0}'});
@@ -18,12 +18,22 @@ function api(path,body,method){return user.getIdToken().then(function(t){return 
 function sync(){return api('/me',{name:user.displayName||(user.email||'لاعب').split('@')[0],photo:user.photoURL||'',best:window.bv.best||0})}
 function esc(t){return String(t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 function fail(e){say('ما زبطت: '+(e.code||'تأكد من الإنترنت'))}
+function queue(v){try{if(v)localStorage.setItem('bvq',JSON.stringify(v));return JSON.parse(localStorage.getItem('bvq')||'{}')}catch(e){return window.bvq=v||window.bvq||{}}}
+function flush(){if(!user)return Promise.resolve();return Object.keys(queue()).reduce(function(p,id){return p.then(function(){return api('/challenges/score',{id:+id,score:queue()[id]}).then(function(){var q=queue();delete q[id];queue(q)})})},Promise.resolve())}
+function start(c){pending={id:c.id,seed:c.seed};box.style.display='none'}
+function duels(items){$('bvl').innerHTML=items.map(function(c,i){
+ var done=c.mine!==null,both=done&&c.theirs!==null;
+ var text=!done?'دورك! العب 45 قطعة':!both?'نتيجتك '+Number(c.mine)+' ، بانتظار صاحبك':(c.mine>c.theirs?'ربحت 🏆 ':c.mine<c.theirs?'خسرت ':'تعادل ')+Number(c.mine)+' مقابل '+Number(c.theirs);
+ return '<article><b>'+esc(c.name)+'</b><span>'+text+'</span>'+(done?'':'<button class="y" data-i="'+i+'">العب</button>')+'</article>'}).join('')||'<p>ما في تحديات لسا. افتح «الأصدقاء» واضغط «تحدّي»</p>';
+ $('bvl').querySelectorAll('button').forEach(function(b){b.onclick=function(){start(items[b.dataset.i])}})}
+function checkWins(){return api('/challenges').then(function(items){won=items.filter(function(c){return c.mine!==null&&c.theirs!==null&&c.mine>c.theirs}).map(function(c){return c.id});return items})}
 function row(p,i){var btn=function(act,label){return '<button data-a="'+act+'" data-u="'+esc(p.uid)+'">'+label+'</button>'};
- var acts=p.state==='friend'?btn('remove','حذف'):p.state==='received'?btn('add','قبول')+btn('remove','رفض'):p.state==='sent'?btn('remove','إلغاء الطلب'):btn('add','إضافة صديق');
+ var acts=p.state==='friend'?btn('duel','⚔️ تحدّي')+btn('remove','حذف'):p.state==='received'?btn('add','قبول')+btn('remove','رفض'):p.state==='sent'?btn('remove','إلغاء الطلب'):btn('add','إضافة صديق');
  return '<article>'+(p.photo?'<img src="'+esc(p.photo)+'" alt="">':'')+'<b>'+(i===undefined?'':(i+1)+'. ')+esc(p.name)+'</b><span>أعلى سكور: '+Number(p.best)+'</span>'+(i===undefined?'<nav>'+acts+'</nav>':'')+'</article>'}
 function list(items,rank,empty){$('bvl').innerHTML=items.map(function(p,i){return row(p,rank?i:undefined)}).join('')||'<p>'+empty+'</p>';
- $('bvl').querySelectorAll('button').forEach(function(b){b.onclick=function(){api('/friends/'+b.dataset.a,{uid:b.dataset.u}).then(draw).catch(fail)}})}
+ $('bvl').querySelectorAll('button').forEach(function(b){b.onclick=function(){if(b.dataset.a==='duel'){b.disabled=true;api('/challenges',{uid:b.dataset.u}).then(start).catch(fail)}else api('/friends/'+b.dataset.a,{uid:b.dataset.u}).then(draw).catch(fail)}})}
 function social(){
+ if(view==='challenges'){sync().then(flush).then(checkWins).then(duels).catch(fail);return}
  sync().then(function(me){return api('/friends').then(function(all){friends=all;
   if(view==='friends')list(all,false,'ما عندك أصدقاء لسا، دوّر عليهم من البحث');
   if(view==='leaders')list(all.filter(function(p){return p.state==='friend'}).concat([me]).sort(function(a,b){return b.best-a.best}),true,'');
@@ -33,7 +43,7 @@ function social(){
 function draw(){
  var h='<div><h1>BLOCKVERSE</h1>';
  if(!auth)h+='<p>جاري الاتصال...</p>';
- else if(user&&view!=='me')h+='<h2>'+{friends:'الأصدقاء',search:'البحث عن أصدقاء',leaders:'المتصدرين بين أصدقائك'}[view]+'</h2>'+(view==='search'?'<input id="q" maxlength="20" placeholder="اكتب أول الاسم"><button class="y" id="go">بحث</button>':'')+'<div id="bvl"></div>';
+ else if(user&&view!=='me')h+='<h2>'+{friends:'الأصدقاء',search:'البحث عن أصدقاء',leaders:'المتصدرين بين أصدقائك',challenges:'التحديات'}[view]+'</h2>'+(view==='search'?'<input id="q" maxlength="20" placeholder="اكتب أول الاسم"><button class="y" id="go">بحث</button>':'')+'<div id="bvl"></div>';
  else if(user)h+='<p><img id="bvi" alt=""></p><input id="bvn" maxlength="20" placeholder="اسمك"><button class="y" id="save">حفظ الاسم</button><button id="out">تسجيل خروج</button><button class="r" id="del">حذف الحساب</button>';
  else h+='<p>سجّل دخول للأصدقاء والتحديات</p><button class="w" id="g">'+G+'المتابعة بحساب Google</button><button disabled>Facebook (قريبًا)</button><input id="em" type="email" placeholder="الإيميل" dir="ltr"><input id="pw" type="password" placeholder="كلمة السر" dir="ltr"><button class="y" id="in">دخول</button><button id="up">إنشاء حساب</button><button id="fp">نسيت كلمة السر</button>';
  box.innerHTML=h+'<p id="bvm"></p><button id="x">'+(user?'رجوع للعبة':'تابع كضيف')+'</button></div>';
@@ -52,7 +62,9 @@ function draw(){
  }
 }
 function load(n,next){add('script',{src:'https://www.gstatic.com/firebasejs/10.12.2/firebase-'+n+'-compat.js',onload:next})}
-load('app',function(){load('auth',function(){firebase.initializeApp(cfg);auth=firebase.auth();auth.onAuthStateChanged(function(u){user=u;if(u)sync().catch(function(){});draw()})})});
-window.bv={best:0,score:function(n){this.best=n;if(user)sync().catch(function(){})},open:function(v){view=v||'me';draw();box.style.display='block'},name:function(){return user?(user.displayName||user.email||''):''}};
+load('app',function(){load('auth',function(){firebase.initializeApp(cfg);auth=firebase.auth();auth.onAuthStateChanged(function(u){user=u;if(u)sync().then(flush).then(checkWins).catch(function(){});draw()})})});
+window.bv={best:0,
+take:function(){if(!pending&&!won.length)return '';var out=JSON.stringify({play:pending,won:won});pending=null;won=[];return out},
+finish:function(id,score){var q=queue();q[id]=score;queue(q);flush().catch(function(){})},score:function(n){this.best=n;if(user)sync().catch(function(){})},open:function(v){view=v||'me';draw();box.style.display='block'},name:function(){return user?(user.displayName||user.email||''):''}};
 })();
 """

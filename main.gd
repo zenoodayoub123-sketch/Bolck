@@ -75,6 +75,13 @@ var paid = 0
 var earned = 0
 var tutorial_step = 0
 var popping = {}
+# Friend challenge in progress (0 = none): both players get the same pieces
+var duel = 0
+var duel_seed = 0
+var duel_turn = 0
+var energy_bar
+const DUEL_PIECES = 45
+const DUEL_PRIZE = 100
 var shake_tween
 var ghost_node
 var ghost_cell
@@ -114,6 +121,7 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
+	"PIECES LEFT": "باقي قطع", "CHALLENGE DONE": "خلص دورك!", "SCORE SENT": "نتيجتك بتنبعت لصاحبك", "CHALLENGES": "التحديات",
 	"THEME CLASSIC": "الكلاسيكي", "THEME CANDY": "الحلوى", "THEME NEON": "النيون", "THEME ROYAL": "الملكي",
 	"USE": "استخدم", "IN USE": "مستخدم", "REVIVE": "أكمل اللعب", "COINS WORD": "عملة", "GOT IT": "يلا نلعب",
 	"DRAG HINT": "اسحب القطعة إلى اللوحة", "CLEAR HINT": "املأ صفًا أو عمودًا ليختفي", "POWER HINT": "المسح يشحن طاقة القدرات",
@@ -195,7 +203,7 @@ func _ready():
 	label(hud, "BLOCKVERSE", 24, 58, Color("ffc531"))
 	score_label = label(hud, "", 92, 68)
 	best_label = label(hud, "", 178, 28, Color("b9c2ff"))
-	square(hud, Vector2(58, 1117), Vector2(604, 38), Color("1a1247"), 19)
+	energy_bar = square(hud, Vector2(58, 1117), Vector2(604, 38), Color("1a1247"), 19)
 	energy_fill = square(hud, Vector2(64, 1123), Vector2(26, 26), Color("2f8cff"), 13)
 	energy_label = label(hud, "", 1119, 22)
 	for i in ABILITIES.size():
@@ -220,6 +228,7 @@ func _ready():
 		JavaScriptBridge.eval(AuthJS.CODE, true)
 		JavaScriptBridge.eval("window.bv && (bv.best = %d)" % best, true)
 		var timer = Timer.new()
+		timer.wait_time = 0.5
 		timer.autostart = true
 		timer.timeout.connect(check_account)
 		add_child(timer)
@@ -296,7 +305,8 @@ func show_screen(which):
 		label(menu, "PAUSED", 200, 72, Color("eef3ff"))
 		picture(menu, logo_texture, Vector2(305, 300), 110)
 		button("RESUME", "PLAY", "#3fc49a", 450, show_screen.bind(""))
-		button("RESTART" if level >= 0 else "NEW GAME", "AGAIN", "#d9a441", 570, new_game)
+		if duel == 0:
+			button("RESTART" if level >= 0 else "NEW GAME", "AGAIN", "#d9a441", 570, new_game)
 		toggle_buttons(720)
 		button("HOME", "HOME", "#9b86f0", 1100, show_screen.bind("home"))
 	elif which == "win":
@@ -310,6 +320,14 @@ func show_screen(which):
 			button("NEXT LEVEL", "PLAY", "#3fc49a", 760, start_level.bind(level + 1))
 		button("MAP", "HOME", "#9b86f0", 890, open_map)
 		fanfare(523.0, [1.0, 1.25, 1.5, 2.0, 1.5, 2.0])
+	elif duel > 0:
+		label(menu, "CHALLENGE DONE", 180, 64, Color("ffc531"))
+		picture(menu, glyph_textures["SWORDS"], Vector2(285, 320), 150)
+		label(menu, str(logic.score), 520, 120)
+		label(menu, "SCORE SENT", 690, 30, Color("b9c2ff"))
+		button("CHALLENGES", "SWORDS", "#8b5cf6", 800, open_account.bind("challenges"))
+		button("HOME", "HOME", "#9b86f0", 930, show_screen.bind("home"))
+		fanfare(523.0, [1.0, 1.25, 1.5, 2.0])
 	else:
 		if OS.has_feature("web") and level < 0 and not blast_mode:
 			JavaScriptBridge.eval("window.bv && bv.score && bv.score(%d)" % best, true)
@@ -420,6 +438,47 @@ func revive():
 	show_screen("")
 	save_game()
 	refresh()
+
+# Challenges picked on the account page, and prizes for the ones won
+func take_news(news):
+	for id in news.get("won", []):
+		var key = "duel_%d" % int(id)
+		if not meta.has_section_key("claimed", key):
+			meta.set_value("claimed", key, true)
+			add_coins(DUEL_PRIZE)
+			fanfare(523.0, [1.0, 1.25, 1.5, 2.0])
+	var play = news.get("play")
+	if play != null:
+		start_duel(int(play.id), int(play.seed))
+
+func start_duel(id, seed_value):
+	# Already played on this phone: send the score again instead of replaying
+	if meta.has_section_key("duel", str(id)):
+		send_duel(id, meta.get_value("duel", str(id)))
+		return
+	level = -1
+	blast_mode = false
+	duel = id
+	duel_seed = seed_value
+	if FileAccess.file_exists(save_path()):
+		continue_game(save_path())
+		return
+	restart()
+	show_screen("")
+	maybe_tutorial()
+
+# The same seed and turn always give the same three pieces
+func duel_pieces():
+	var rng = RandomNumberGenerator.new()
+	rng.seed = duel_seed * 1000 + duel_turn
+	var out = []
+	for i in 3:
+		out.append({"shape": rng.randi_range(0, logic.SHAPES.size() - 1), "color": rng.randi_range(0, 4)})
+	return out
+
+func send_duel(id, score):
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.bv && bv.finish && bv.finish(%d, %d)" % [id, score], true)
 
 func maybe_tutorial():
 	if not meta.get_value("m", "tutorial", false):
@@ -578,7 +637,9 @@ func play_blast():
 	play_endless(true)
 
 func play_endless(blast):
-	if level >= 0 or over or blast != blast_mode:
+	var left_duel = duel > 0
+	duel = 0
+	if left_duel or level >= 0 or over or blast != blast_mode:
 		level = -1
 		blast_mode = blast
 		if FileAccess.file_exists(save_path()):
@@ -592,6 +653,7 @@ func play_endless(blast):
 	maybe_tutorial()
 
 func start_level(i):
+	duel = 0
 	level = i
 	blast_mode = false
 	restart()
@@ -661,6 +723,8 @@ func current_best():
 
 # Each mode keeps its own game in progress
 func save_path():
+	if duel > 0:
+		return "user://duel_%d.save" % duel
 	if level >= 0:
 		return "user://game_level.save"
 	return "user://game_blast.save" if blast_mode else "user://game.save"
@@ -680,7 +744,7 @@ func save_game():
 	meta.save(META)
 	var f = FileAccess.open(save_path(), FileAccess.WRITE)
 	if f != null:
-		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "revived": revived, "paid": paid, "logic": state})
+		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "revived": revived, "paid": paid, "duel": duel, "duel_seed": duel_seed, "duel_turn": duel_turn, "logic": state})
 
 func continue_game(path = ""):
 	var f = FileAccess.open(last_path() if path == "" else path, FileAccess.READ)
@@ -691,7 +755,10 @@ func continue_game(path = ""):
 		return
 	level = d.level
 	blast_mode = d.blast
+	duel = d.get("duel", 0)
+	duel_seed = d.get("duel_seed", 0)
 	restart()
+	duel_turn = d.get("duel_turn", 0)
 	for key in LOGIC_FIELDS:
 		logic.set(key, d.logic[key])
 	pieces = d.pieces
@@ -771,9 +838,8 @@ func home_screen():
 	var saved = FileAccess.file_exists(last_path())
 	var resume = tile("CONTINUE", "AGAIN", Rect2(190, 1004, 340, 76), "#3fc49a" if saved else "#4a5266", continue_game, 26, false)
 	resume.disabled = not saved
-	if SHOW_SOON:
-		tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", soon, 24, false, "#5a2fb0")
-	tile("FIND FRIENDS", "FRIENDS", Rect2(366 if SHOW_SOON else 190, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
+	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", open_account.bind("challenges"), 24, false, "#5a2fb0")
+	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
 	var nav = [["SHOP", "SHOP", show_screen.bind("shop")], ["AWARDS", "TROPHY", show_screen.bind("goals")], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", open_account]]
 	if not SHOW_SOON:
 		nav = [nav[0], nav[1], nav[2], nav[4]]
@@ -791,6 +857,9 @@ func open_account(view = "me"):
 		show_screen("login")
 
 func check_account():
+	var news = JavaScriptBridge.eval("window.bv && bv.take ? bv.take() : ''", true)
+	if news is String and news != "":
+		take_news(JSON.parse_string(news))
 	var value = JavaScriptBridge.eval("window.bv ? bv.name() : ''", true)
 	if value is String and value != account:
 		account = value
@@ -1010,6 +1079,13 @@ func vibrate(ms):
 		Input.vibrate_handheld(ms)
 
 func check_over():
+	if duel > 0:
+		over = moves <= 0 or not any_piece_fits()
+		if over:
+			meta.set_value("duel", str(duel), logic.score)
+			meta.save(META)
+			send_duel(duel, logic.score)
+		return
 	over = logic.energy < ABILITIES[HAMMER].cost and not any_piece_fits()
 	if level >= 0 and moves <= 0:
 		over = true
@@ -1045,6 +1121,8 @@ func use_ability():
 	save_game()
 
 func press_ability(i):
+	if duel > 0:
+		return
 	if logic.energy < ABILITIES[i].cost:
 		mode = -1
 	elif i == SHUFFLE:
@@ -1122,7 +1200,7 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 		tone(520.0, 0.07, 1.4)
 		float_text("+" + str(logic.score - before), Vector2(at) + extent(shape_id) / 2.0)
 		vibrate(12)
-	if level < 0 and logic.score > current_best():
+	if level < 0 and duel == 0 and logic.score > current_best():
 		if blast_mode:
 			best_blast = logic.score
 			var cfg = ConfigFile.new()
@@ -1166,7 +1244,12 @@ func restart():
 		current_level = make_level(level)
 		logic.load_level(current_level)
 		moves = current_level.moves
-	pieces = logic.new_pieces()
+	duel_turn = 0
+	if duel > 0:
+		moves = DUEL_PIECES
+		pieces = duel_pieces()
+	else:
+		pieces = logic.new_pieces()
 	add_bombs()
 	over = false
 	drag = -1
@@ -1312,7 +1395,13 @@ func refresh():
 	if level >= 0:
 		best_label.text = say("LEVEL") + " " + str(level + 1) + " | " + say("MOVES") + " " + str(moves) + " | " + goal_text()
 	energy_label.text = say("PRISM ENERGY") + " " + str(logic.energy) + "/100"
-	energy_fill.visible = logic.energy > 0
+	energy_bar.visible = duel == 0
+	energy_label.visible = duel == 0
+	for n in ability_icons + buttons:
+		n.visible = duel == 0
+	if duel > 0:
+		best_label.text = say("CHALLENGE") + " | " + say("PIECES LEFT") + " " + str(moves)
+	energy_fill.visible = duel == 0 and logic.energy > 0
 	energy_fill.size.x = maxf(26.0, 592.0 * logic.energy / 100.0)
 	if not over and not any_piece_fits():
 		energy_label.text = say("NO MOVES - USE A POWER")
@@ -1371,7 +1460,11 @@ func drop():
 	moves -= 1
 	count_move(logic.last_lines)
 	if pieces.count(null) == 3:
-		pieces = logic.new_pieces()
+		if duel > 0:
+			duel_turn += 1
+			pieces = duel_pieces()
+		else:
+			pieces = logic.new_pieces()
 		add_bombs()
 	check_over()
 	save_game()
