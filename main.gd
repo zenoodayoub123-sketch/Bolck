@@ -3,19 +3,12 @@ extends Node3D
 const Logic = preload("res://board_logic.gd")
 const SLOT_Y = 1040.0
 const LIFT = 160.0
-const COLORS = [Color("ff2e63"), Color("ff9f0a"), Color("12c95b"), Color("1493ff"), Color("9b45ff"), Color("f4f6ff")]
+const COLORS = [Color("d9486b"), Color("dd9a2c"), Color("1e9e78"), Color("2f7dd1"), Color("7c5cc9"), Color("dfe6f2")]
 const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
 const SETTINGS = "user://settings.cfg"
-# One sticker per colour, so colours are not the only clue (heart, star, gem, drop, bolt, rainbow)
-const STICKERS = [
-	'<path d="M64 112C20 82 8 60 8 40C8 22 22 12 38 12C50 12 59 19 64 29C69 19 78 12 90 12C106 12 120 22 120 40C120 60 108 82 64 112Z" fill="#fff"/>',
-	'<path d="M64 6L81 44L122 48L91 76L100 118L64 96L28 118L37 76L6 48L47 44Z" fill="#fff"/>',
-	'<path d="M36 16H92L120 50L64 118L8 50Z" fill="#fff"/><path d="M36 16L48 50L64 118L80 50L92 16Z" fill="#c9ffe0"/>',
-	'<path d="M64 6C90 44 108 64 108 84C108 108 88 122 64 122C40 122 20 108 20 84C20 64 38 44 64 6Z" fill="#fff"/>',
-	'<path d="M76 4L22 72H58L50 124L106 52H70Z" fill="#fff"/>',
-	'<path d="M64 6L81 44L122 48L91 76L100 118L64 96L28 118L37 76L6 48L47 44Z" fill="#ff2e63"/><circle cx="64" cy="68" r="26" fill="#ff9f0a"/><circle cx="64" cy="68" r="17" fill="#12c95b"/><circle cx="64" cy="68" r="8" fill="#1493ff"/>'
-]
+# The mark of the game: an isometric cube
+const LOGO = '<path d="M64 8L114 36L64 64L14 36Z" fill="#4cc9f0"/><path d="M14 36L64 64V120L14 92Z" fill="#2f7dd1"/><path d="M114 36L64 64V120L114 92Z" fill="#7c5cc9"/><path d="M64 8L114 36V92L64 120L14 92V36ZM14 36L64 64L114 36M64 64V120" stroke="#eef3ff" stroke-width="3" fill="none" stroke-linejoin="round"/>'
 const GLYPHS = {
 	"HAMMER": '<g transform="rotate(-35 64 62)"><rect x="32" y="28" width="64" height="28" rx="8" fill="#fff"/><rect x="56" y="52" width="16" height="52" rx="7" fill="#fff"/></g>',
 	"BOMB": '<circle cx="58" cy="72" r="30" fill="#fff"/><rect x="70" y="36" width="20" height="20" rx="5" fill="#fff"/><path d="M86 40Q94 20 108 30" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>',
@@ -30,24 +23,22 @@ const GLYPHS = {
 	"MUSIC": '<circle cx="36" cy="96" r="18" fill="#fff"/><circle cx="92" cy="84" r="18" fill="#fff"/><path d="M50 96V30L106 18V84" stroke="#fff" stroke-width="10" fill="none" stroke-linejoin="round"/>',
 	"MOTION": '<path d="M52 16L64 52L100 64L64 76L52 112L40 76L4 64L40 52Z" fill="#fff"/><path d="M100 10L106 28L124 34L106 40L100 58L94 40L76 34L94 28Z" fill="#fff"/>'
 }
-const BUTTON_COLORS = ["#ff9f0a", "#ff2e63", "#1493ff", "#12c95b", "#9b45ff"]
+const BUTTON_COLORS = ["#d9a441", "#e0607e", "#4cc9f0", "#3fc49a", "#9b86f0"]
 const BACKGROUND = """
 shader_type spatial;
 render_mode unshaded;
-uniform vec4 top_color : source_color = vec4(0.30, 0.10, 0.62, 1.0);
-uniform vec4 low_color : source_color = vec4(0.95, 0.25, 0.55, 1.0);
+uniform vec4 top_color : source_color = vec4(0.04, 0.06, 0.12, 1.0);
+uniform vec4 low_color : source_color = vec4(0.05, 0.13, 0.20, 1.0);
 uniform float speed = 1.0;
 void fragment() {
 	vec2 uv = SCREEN_UV * vec2(1.0, 1.78);
 	vec3 col = mix(top_color.rgb, low_color.rgb, SCREEN_UV.y);
-	vec2 d = uv - vec2(0.5, 0.89);
-	col += step(0.5, fract((atan(d.y, d.x) / 6.28318 + TIME * 0.02 * speed) * 14.0)) * 0.03;
-	for (int i = 0; i < 16; i++) {
-		float f = float(i);
-		vec2 p = vec2(fract(f * 0.618), 1.9 - fract(f * 0.347 + TIME * speed * (0.015 + 0.003 * f)) * 2.0);
-		float r = 0.015 + 0.03 * fract(f * 0.73);
-		col += (1.0 - smoothstep(r - 0.004, r, distance(uv, p))) * 0.09;
-	}
+	float a = sin((uv.x + uv.y) * 3.0 + TIME * speed * 0.15);
+	float b = sin((uv.x - uv.y * 0.6) * 4.0 - TIME * speed * 0.11);
+	col += vec3(0.02, 0.07, 0.09) * smoothstep(0.4, 1.0, a);
+	col += vec3(0.06, 0.03, 0.10) * smoothstep(0.5, 1.0, b);
+	vec2 grid = abs(fract(uv * 9.0) - 0.5);
+	col += step(0.485, max(grid.x, grid.y)) * 0.012;
 	ALBEDO = col;
 }
 """
@@ -62,8 +53,7 @@ var over = false
 var camera = Camera3D.new()
 var stage = Node3D.new()
 var box = BoxMesh.new()
-var rounded
-var sticker_textures = []
+var logo_texture
 var glyph_textures = {}
 var button_textures = []
 var background = ShaderMaterial.new()
@@ -87,10 +77,12 @@ var level = -1
 var arabic = true
 var font
 const ARABIC = {
+	"TOTAL": "المجموع",
+	"PREV": "السابق", "NEXT": "التالي", "MY LEVEL": "مرحلتي",
 	"BEST": "الأفضل", "BLAST BEST": "أفضل تفجير", "PRISM ENERGY": "طاقة المنشور",
 	"NO MOVES - USE A POWER": "لا حركة متاحة، استخدم قدرة",
 	"HAMMER": "مطرقة", "BOMB": "قنبلة", "LIGHTNING": "برق", "SHUFFLE": "تبديل", "RAINBOW": "قوس قزح",
-	"NICE!": "حلو!", "SUPER!": "ممتاز!", "AWESOME!": "رهيب!", "AMAZING!": "مذهل!", "UNREAL!": "خيالي!",
+	"NICE!": "جيد", "SUPER!": "ممتاز", "AWESOME!": "رائع", "AMAZING!": "مذهل", "UNREAL!": "أسطوري",
 	"CLASSIC": "كلاسيكي", "BLAST": "تفجير", "ADVENTURE": "مغامرة", "HOME": "الرئيسية", "MAP": "الخريطة",
 	"PAUSED": "إيقاف مؤقت", "RESUME": "متابعة", "RESTART": "إعادة المرحلة", "NEW GAME": "لعبة جديدة",
 	"DONE!": "اكتملت!", "NEXT LEVEL": "المرحلة التالية", "LOCKED": "مقفلة",
@@ -103,18 +95,10 @@ var blast_mode = false
 var best_blast = 0
 var moves = 0
 var unlocked = 0
-const LEVELS = [
-	{"moves": 15, "lines": 3},
-	{"moves": 18, "score": 150},
-	{"moves": 22, "ice": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]},
-	{"moves": 25, "crystals": [Vector2i(1, 1), Vector2i(6, 1), Vector2i(1, 6), Vector2i(6, 6)]},
-	{"moves": 22, "lines": 8},
-	{"moves": 24, "ice": [Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3), Vector2i(6, 3)]},
-	{"moves": 30, "crystals": [Vector2i(3, 0), Vector2i(4, 0), Vector2i(0, 3), Vector2i(0, 4), Vector2i(7, 3), Vector2i(7, 4), Vector2i(3, 7), Vector2i(4, 7)]},
-	{"moves": 30, "score": 400},
-	{"moves": 35, "ice": [Vector2i(0, 0), Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3), Vector2i(4, 4), Vector2i(5, 5), Vector2i(6, 6), Vector2i(7, 7)]},
-	{"moves": 35, "ice": [Vector2i(2, 2), Vector2i(5, 2), Vector2i(2, 5), Vector2i(5, 5)], "crystals": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]}
-]
+const LEVEL_COUNT = 10000
+var current_level = {}
+var map_page = 0
+var total_score = 0
 enum {HAMMER, BOMB, LIGHTNING, SHUFFLE, RAINBOW}
 const ABILITIES = [
 	{"name": "HAMMER", "cost": 30},
@@ -133,7 +117,7 @@ func _ready():
 	load_settings()
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("14162b")
+	env.background_color = Color("0a0e18")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
 	env.ambient_light_energy = 0.4
@@ -153,7 +137,6 @@ func _ready():
 	camera.rotation_degrees.x = -65
 	add_child(camera)
 	add_child(stage)
-	rounded = make_rounded_box()
 	make_textures()
 	var shader = Shader.new()
 	shader.code = BACKGROUND
@@ -167,16 +150,16 @@ func _ready():
 	add_child(backdrop)
 	hud = CanvasLayer.new()
 	add_child(hud)
-	label(hud, "BLOCKVERSE", 24, 58, Color("ffe14d"))
+	label(hud, "BLOCKVERSE", 24, 58, Color("eef3ff"))
 	score_label = label(hud, "", 92, 68)
-	best_label = label(hud, "", 178, 28, Color("ffd0ec"))
+	best_label = label(hud, "", 178, 28, Color("8b95ad"))
 	var bar = ColorRect.new()
-	bar.color = Color("2a1457")
+	bar.color = Color("151b2b")
 	bar.position = Vector2(60, 1120)
 	bar.size = Vector2(600, 32)
 	hud.add_child(bar)
 	energy_fill = ColorRect.new()
-	energy_fill.color = Color("c43cff")
+	energy_fill.color = Color("4cc9f0")
 	energy_fill.position = Vector2(64, 1124)
 	energy_fill.size = Vector2(0, 24)
 	hud.add_child(energy_fill)
@@ -188,7 +171,7 @@ func _ready():
 		b.position.x = 144 * i
 		b.size = Vector2(144, 30)
 		buttons.append(b)
-	picture(hud, svg(button_body("#7b4dff", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
+	picture(hud, svg(button_body("#8b95ad", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
 	menu.layer = 2
 	add_child(menu)
 	background.set_shader_parameter("speed", 1.0 if motion_on else 0.0)
@@ -205,82 +188,75 @@ func show_screen(which):
 	if which == "":
 		return
 	var shade = ColorRect.new()
-	shade.color = Color(0.16, 0.05, 0.33, 0.88)
+	shade.color = Color(0.03, 0.05, 0.10, 0.94)
 	shade.size = Vector2(720, 1280)
 	menu.add_child(shade)
 	if which == "home" or which == "pause":
-		var lang = button("", "MOTION", "#7b4dff", 40, press_toggle.bind(3))
+		var lang = button("", "MOTION", "#8b95ad", 40, press_toggle.bind(3))
 		lang.icon = null
 		lang.text = "English" if arabic else "العربية"
 		lang.position.x = 500
 		lang.size = Vector2(190, 70)
 	if which == "home":
-		label(menu, "BLOCKVERSE", 170, 92, Color("ffe14d"))
-		label(menu, say("BEST") + " " + str(best), 300, 34, Color("ffd0ec"))
-		sticker_row(390)
-		button("CLASSIC", "PLAY", "#12c95b", 520, play_classic)
-		button("BLAST", "BOMB", "#ff2e63", 630, play_blast)
-		button("ADVENTURE", "HOME", "#9b45ff", 740, show_screen.bind("map"))
+		label(menu, "BLOCKVERSE", 170, 92, Color("eef3ff"))
+		label(menu, say("BEST") + " " + str(best), 300, 34, Color("8b95ad"))
+		picture(menu, logo_texture, Vector2(285, 360), 150)
+		button("CLASSIC", "PLAY", "#3fc49a", 520, play_classic)
+		button("BLAST", "BOMB", "#e0607e", 630, play_blast)
+		button("ADVENTURE", "HOME", "#9b86f0", 740, open_map)
 		toggle_buttons(870)
 	elif which == "map":
-		label(menu, "ADVENTURE", 130, 72, Color("ffe14d"))
-		for i in LEVELS.size():
-			var open = i <= unlocked
-			var text = str(i + 1) if open else "LOCKED"
-			var b = button(text, "PLAY", "#12c95b" if i < unlocked else "#ff9f0a", 280 + 130 * (i / 2), start_level.bind(i))
-			b.position.x = 130 + 250 * (i % 2)
-			b.size.x = 210
-			b.disabled = not open
-			if not open:
-				b.icon = null
-		button("HOME", "HOME", "#9b45ff", 1000, show_screen.bind("home"))
+		label(menu, "ADVENTURE", 110, 72, Color("eef3ff"))
+		var first = map_page * 20
+		label(menu, str(first + 1) + " - " + str(first + 20) + "  |  " + say("TOTAL") + " " + str(total_score), 210, 30, Color("8b95ad"))
+		for k in 20:
+			var i = first + k
+			var b = button(str(i + 1), "PLAY", "#3fc49a" if i < unlocked else ("#d9a441" if i == unlocked else "#4a5266"), 280 + 122 * int(k / 4), start_level.bind(i))
+			b.icon = null
+			b.position.x = 60 + 155 * (k % 4)
+			b.size = Vector2(135, 100)
+			b.disabled = i > unlocked
+		page_button("PREV", 60, 910, -1)
+		page_button("NEXT", 370, 910, 1)
+		page_button("-100", 60, 1020, -100)
+		page_button("+100", 370, 1020, 100)
+		var mine = button("MY LEVEL", "PLAY", "#d9a441", 1140, open_map)
+		mine.size.y = 80
+		var home = button("", "HOME", "#9b86f0", 30, show_screen.bind("home"))
+		home.position.x = 20
+		home.size = Vector2(90, 80)
 	elif which == "pause":
-		label(menu, "PAUSED", 200, 72, Color("ffe14d"))
-		sticker_row(310)
-		button("RESUME", "PLAY", "#12c95b", 450, show_screen.bind(""))
-		button("RESTART" if level >= 0 else "NEW GAME", "AGAIN", "#ff9f0a", 570, new_game)
+		label(menu, "PAUSED", 200, 72, Color("eef3ff"))
+		picture(menu, logo_texture, Vector2(305, 300), 110)
+		button("RESUME", "PLAY", "#3fc49a", 450, show_screen.bind(""))
+		button("RESTART" if level >= 0 else "NEW GAME", "AGAIN", "#d9a441", 570, new_game)
 		toggle_buttons(720)
-		button("HOME", "HOME", "#9b45ff", 1100, show_screen.bind("home"))
+		button("HOME", "HOME", "#9b86f0", 1100, show_screen.bind("home"))
 	elif which == "win":
-		label(menu, say("LEVEL") + " " + str(level + 1) + " " + say("DONE!"), 190, 70, Color("ffe14d"))
-		var star = picture(menu, sticker_textures[1], Vector2(260, 320), 200)
-		bounce(star, 0.0)
-		label(menu, str(logic.score), 560, 100)
-		if level + 1 < LEVELS.size():
-			button("NEXT LEVEL", "PLAY", "#12c95b", 760, start_level.bind(level + 1))
-		button("MAP", "HOME", "#9b45ff", 890, show_screen.bind("map"))
+		label(menu, say("LEVEL") + " " + str(level + 1) + " " + say("DONE!"), 190, 70, Color("eef3ff"))
+		picture(menu, logo_texture, Vector2(270, 320), 180)
+		label(menu, str(total_score), 540, 100)
+		label(menu, say("TOTAL"), 670, 30, Color("8b95ad"))
+		if level + 1 < LEVEL_COUNT:
+			button("NEXT LEVEL", "PLAY", "#3fc49a", 760, start_level.bind(level + 1))
+		button("MAP", "HOME", "#9b86f0", 890, open_map)
 		fanfare(523.0, [1.0, 1.25, 1.5, 2.0, 1.5, 2.0])
 	else:
 		var title = "GAME OVER"
 		if level >= 0:
 			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
-		label(menu, title, 180, 72, Color("ffe14d"))
-		var star = picture(menu, sticker_textures[3], Vector2(260, 300), 200)
-		bounce(star, 0.0)
+		label(menu, title, 180, 72, Color("eef3ff"))
+		picture(menu, logo_texture, Vector2(270, 300), 180)
 		label(menu, str(logic.score), 520, 120)
 		if level < 0:
 			var new_best = logic.score > start_best
-			label(menu, "NEW BEST!" if new_best else say("BEST") + " " + str(current_best()), 670, 40, Color("7dffb0"))
-			button("PLAY AGAIN", "AGAIN", "#12c95b", 790, new_game)
-			button("HOME", "HOME", "#9b45ff", 920, show_screen.bind("home"))
+			label(menu, "NEW BEST!" if new_best else say("BEST") + " " + str(current_best()), 670, 40, Color("f2d28a"))
+			button("PLAY AGAIN", "AGAIN", "#3fc49a", 790, new_game)
+			button("HOME", "HOME", "#9b86f0", 920, show_screen.bind("home"))
 		else:
-			button("TRY AGAIN", "AGAIN", "#12c95b", 790, new_game)
-			button("MAP", "HOME", "#9b45ff", 920, show_screen.bind("map"))
+			button("TRY AGAIN", "AGAIN", "#3fc49a", 790, new_game)
+			button("MAP", "HOME", "#9b86f0", 920, open_map)
 		fanfare(330.0, [1.5, 1.25, 1.0, 0.75])
-
-func sticker_row(y):
-	for i in 5:
-		var icon = picture(menu, svg(button_body(BUTTON_COLORS[i], STICKERS[i]), 1.0), Vector2(60 + 125 * i, y), 100)
-		bounce(icon, i * 0.12)
-
-func bounce(node, delay):
-	if not motion_on:
-		return
-	var t = node.create_tween().set_loops()
-	t.tween_interval(delay)
-	t.tween_property(node, "scale", Vector2.ONE * 1.18, 0.25).set_trans(Tween.TRANS_BACK)
-	t.tween_property(node, "scale", Vector2.ONE, 0.25)
-	t.tween_interval(0.8 - delay)
 
 func button(value, glyph, color, y, action):
 	var b = Button.new()
@@ -293,10 +269,10 @@ func button(value, glyph, color, y, action):
 	b.add_theme_font_size_override("font_size", 34)
 	b.add_theme_constant_override("h_separation", 20)
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(color)
-	style.set_corner_radius_all(46)
-	style.border_width_bottom = 9
-	style.border_color = Color(color).darkened(0.35)
+	style.bg_color = Color("151d30")
+	style.set_corner_radius_all(18)
+	style.set_border_width_all(3)
+	style.border_color = Color(color)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(state, style)
 	menu.add_child(b)
@@ -304,9 +280,9 @@ func button(value, glyph, color, y, action):
 	return b
 
 func toggle_buttons(y):
-	button(say("SOUND") + ": " + say("ON" if sound_on else "OFF"), "SOUND", "#1493ff" if sound_on else "#6b6390", y, press_toggle.bind(0))
-	button(say("MUSIC") + ": " + say("ON" if music_on else "OFF"), "MUSIC", "#ff2e63" if music_on else "#6b6390", y + 120, press_toggle.bind(1))
-	button(say("MOTION") + ": " + say("ON" if motion_on else "OFF"), "MOTION", "#ff9f0a" if motion_on else "#6b6390", y + 240, press_toggle.bind(2))
+	button(say("SOUND") + ": " + say("ON" if sound_on else "OFF"), "SOUND", "#4cc9f0" if sound_on else "#4a5266", y, press_toggle.bind(0))
+	button(say("MUSIC") + ": " + say("ON" if music_on else "OFF"), "MUSIC", "#e0607e" if music_on else "#4a5266", y + 120, press_toggle.bind(1))
+	button(say("MOTION") + ": " + say("ON" if motion_on else "OFF"), "MOTION", "#d9a441" if motion_on else "#4a5266", y + 240, press_toggle.bind(2))
 
 # ---- textures, stickers and effects
 func svg(body, zoom):
@@ -315,11 +291,10 @@ func svg(body, zoom):
 	return ImageTexture.create_from_image(image)
 
 func button_body(color, glyph):
-	return '<circle cx="64" cy="68" r="58" fill="#24104d"/><circle cx="64" cy="60" r="56" fill="' + color + '"/><ellipse cx="46" cy="28" rx="24" ry="11" fill="#ffffff" fill-opacity="0.35"/><g transform="translate(13 10) scale(0.8)">' + glyph + '</g>'
+	return '<rect x="6" y="6" width="116" height="116" rx="30" fill="#151d30" stroke="' + color + '" stroke-width="5"/><g transform="translate(19 19) scale(0.7)">' + glyph + '</g>'
 
 func make_textures():
-	for body in STICKERS:
-		sticker_textures.append(svg(body, 1.0))
+	logo_texture = svg(LOGO, 2.0)
 	for key in GLYPHS:
 		glyph_textures[key] = svg(GLYPHS[key], 0.4)
 	for i in ABILITIES.size():
@@ -347,9 +322,14 @@ func cheer(word, gained):
 	holder.scale = Vector2.ONE * 0.2
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(holder)
-	picture(holder, sticker_textures[1], Vector2(225, 0), 270).modulate = Color(1.0, 0.85, 0.1, 0.9)
-	label(holder, word, 80, 78, Color("ffffff"))
-	label(holder, "+" + str(gained), 180, 54, Color("7dffb0"))
+	for part in [[70.0, 170.0, Color(0.04, 0.06, 0.11, 0.88)], [70.0, 3.0, Color("d9a441")], [237.0, 3.0, Color("d9a441")]]:
+		var band = ColorRect.new()
+		band.position = Vector2(0, part[0])
+		band.size = Vector2(720, part[1])
+		band.color = part[2]
+		holder.add_child(band)
+	label(holder, word, 82, 66, Color("f2d28a"))
+	label(holder, "+" + str(gained), 168, 44, Color("eef3ff"))
 	var t = holder.create_tween()
 	t.tween_property(holder, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_interval(0.45)
@@ -371,36 +351,16 @@ func confetti(amount):
 	c.initial_velocity_max = 800.0
 	c.gravity = Vector2(0, 1100)
 	c.angle_max = 360.0
-	c.scale_amount_min = 8.0
-	c.scale_amount_max = 18.0
+	c.scale_amount_min = 4.0
+	c.scale_amount_max = 9.0
 	var ramp = Gradient.new()
 	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
 	ramp.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
-	ramp.colors = PackedColorArray([Color("ff2e63"), Color("ffe14d"), Color("12c95b"), Color("1493ff"), Color("ffffff")])
+	ramp.colors = PackedColorArray([Color("d9a441"), Color("f2d28a"), Color("4cc9f0"), Color("9b86f0"), Color("ffffff")])
 	c.color_initial_ramp = ramp
 	hud.add_child(c)
 	c.emitting = true
 	get_tree().create_timer(1.6).timeout.connect(c.queue_free)
-
-# A cube with soft rounded edges
-func make_rounded_box():
-	var source = BoxMesh.new()
-	source.subdivide_width = 8
-	source.subdivide_height = 8
-	source.subdivide_depth = 8
-	var arrays = source.get_mesh_arrays()
-	var verts = arrays[Mesh.ARRAY_VERTEX]
-	var normals = arrays[Mesh.ARRAY_NORMAL]
-	var inner = Vector3.ONE * 0.3
-	for i in verts.size():
-		var core = verts[i].clamp(-inner, inner)
-		normals[i] = (verts[i] - core).normalized()
-		verts[i] = core + normals[i] * 0.2
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	var mesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 # Continues the classic game in progress, or starts one
 func play_classic():
@@ -422,20 +382,71 @@ func start_level(i):
 	restart()
 	show_screen("")
 
-func goal_met():
-	var goal = LEVELS[level]
-	if goal.has("lines"):
-		return logic.lines_cleared >= goal.lines
-	if goal.has("score"):
-		return logic.score >= goal.score
-	return logic.ice.is_empty() and logic.crystals.is_empty()
+# Every level is built from its number, so all players get the same 10000 levels
+func make_level(i):
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 7000 + i
+	# Difficulty climbs over the first 600 levels, then layouts keep changing
+	var d = minf(i / 600.0, 1.0)
+	var kind = 0 if i < 3 else i % 5
+	var boss = 1 if i % 10 == 9 else 0
+	var extra = rng.randi_range(0, 3) + 4 * boss
+	if kind == 0:
+		var lines = 4 + mini(i, 4) + int(20 * d) + extra
+		return {"moves": int(lines * (3.6 - 0.8 * d)) + 8, "lines": lines}
+	if kind == 1:
+		var score = 150 + int(1100 * d) + 25 * extra
+		return {"moves": int(score / (6.0 + 2.0 * d)) + 8, "score": score}
+	var count = 4 + int(20 * d) + extra
+	var cells = []
+	for k in 64:
+		cells.append(Vector2i(k % 8, int(k / 8)))
+	# Pick the cells, never more than 6 in one row or column
+	var chosen = []
+	var rows = [0, 0, 0, 0, 0, 0, 0, 0]
+	var cols = [0, 0, 0, 0, 0, 0, 0, 0]
+	while chosen.size() < count and not cells.is_empty():
+		var c = cells.pop_at(rng.randi_range(0, cells.size() - 1))
+		if rows[c.y] < 6 and cols[c.x] < 6:
+			rows[c.y] += 1
+			cols[c.x] += 1
+			chosen.append(c)
+	var out = {"moves": 24 + count * 2 + 6 * boss}
+	if kind == 2:
+		out["ice"] = chosen
+	elif kind == 3:
+		out["crystals"] = chosen
+	else:
+		var half = int(chosen.size() / 2)
+		out["ice"] = chosen.slice(0, half)
+		out["crystals"] = chosen.slice(half)
+		out["moves"] += 6
+	return out
 
+func open_map():
+	map_page = int(mini(unlocked, LEVEL_COUNT - 1) / 20)
+	show_screen("map")
+
+func turn_page(step):
+	map_page = clampi(map_page + step, 0, int((LEVEL_COUNT - 1) / 20))
+	show_screen("map")
+
+# "step" counts pages; the hundred buttons jump by 100 levels
+func page_button(value, x, y, step):
+	var pages = step if absi(step) == 1 else int(step / 20)
+	var b = button(value, "PLAY", "#4cc9f0", y, turn_page.bind(pages))
+	b.icon = null
+	b.position.x = x
+	b.size = Vector2(290, 90)
+
+func goal_met():
+	var goal = current_level
 func goal_text():
-	var goal = LEVELS[level]
+	var goal = current_level
 	if goal.has("lines"):
 		return say("LINES") + " " + str(mini(logic.lines_cleared, goal.lines)) + "/" + str(goal.lines)
 	if goal.has("score"):
-		return say("SCORE") + " " + str(goal.score)
+		return say("SCORE") + " " + str(logic.score) + "/" + str(goal.score)
 	var parts = []
 	if goal.has("ice"):
 		parts.append(say("ICE") + " " + str(logic.ice.size()))
@@ -447,9 +458,11 @@ func unlock_next():
 	if level + 1 <= unlocked:
 		return
 	unlocked = level + 1
+	total_score += logic.score
 	var cfg = ConfigFile.new()
 	cfg.load(SETTINGS)
 	cfg.set_value("adventure", "unlocked", unlocked)
+	cfg.set_value("adventure", "total", total_score)
 	cfg.save(SETTINGS)
 
 func new_game():
@@ -463,6 +476,7 @@ func load_settings():
 		music_on = cfg.get_value("game", "music", true)
 		motion_on = cfg.get_value("game", "motion", true)
 		unlocked = cfg.get_value("adventure", "unlocked", 0)
+		total_score = cfg.get_value("adventure", "total", 0)
 		arabic = cfg.get_value("game", "arabic", true)
 		best_blast = cfg.get_value("blast", "best", 0)
 
@@ -493,24 +507,23 @@ func update_music():
 	elif not music.playing:
 		music.play()
 
-# A bouncy loop with melody, bass and drums, generated in code
+# A calm eight-note-per-chord loop, generated in code
 func make_music():
 	var rate = 22050
-	var melody = [523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 988, 880, 698, 587, 659, 784, 988, 784, 1047, 988, 784, 659, 698, 880, 1047, 880, 784, 659, 587, 523]
-	var bass = [131, 147, 165, 175]
-	var length = int(rate * 0.2)
+	var melody = [220, 330, 440, 523, 659, 523, 440, 330, 175, 262, 349, 440, 523, 440, 349, 262, 262, 330, 392, 523, 659, 523, 392, 330, 196, 294, 392, 494, 587, 494, 392, 294]
+	var bass = [110, 87, 131, 98]
+	var length = int(rate * 0.28)
 	var data = PackedByteArray()
 	data.resize(length * melody.size() * 2)
 	for n in melody.size():
 		for i in length:
 			var t = float(i) / rate
-			var env = minf(1.0, i / 200.0) * (1.0 - float(i) / length)
-			var v = (sin(TAU * melody[n] * t) + 0.3 * sin(TAU * melody[n] * 3 * t)) * env * 800.0
-			v += sin(TAU * bass[int(n / 8)] * t) * env * 1000.0
-			if n % 2 == 0 and t < 0.1:
-				v += sin(TAU * (130.0 * t - 450.0 * t * t)) * (1.0 - t * 10.0) * 2200.0
-			elif n % 2 == 1 and t < 0.03:
-				v += randf_range(-600.0, 600.0)
+			var env = minf(1.0, i / 500.0) * (1.0 - float(i) / length)
+			var v = sin(TAU * melody[n] * t) * env * 700.0
+			var whole = float((n % 8) * length + i) / (8.0 * length)
+			v += sin(TAU * bass[int(n / 8)] * t) * sin(PI * whole) * 900.0
+			if n % 4 == 0 and t < 0.12:
+				v += sin(TAU * (90.0 * t - 250.0 * t * t)) * (1.0 - t / 0.12) * 1500.0
 			data.encode_s16((n * length + i) * 2, int(v))
 	var wav = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -655,8 +668,8 @@ func label(parent, value, y, size, color = Color.WHITE):
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_constant_override("outline_size", 10)
-	l.add_theme_color_override("font_outline_color", Color("14162b"))
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color("0a0e18"))
 	parent.add_child(l)
 	return l
 
@@ -664,8 +677,9 @@ func restart():
 	logic.reset()
 	start_best = current_best()
 	if level >= 0:
-		logic.load_level(LEVELS[level])
-		moves = LEVELS[level].moves
+		current_level = make_level(level)
+		logic.load_level(current_level)
+		moves = current_level.moves
 	pieces = logic.new_pieces()
 	add_bombs()
 	over = false
@@ -677,7 +691,7 @@ func material(color):
 	if not materials.has(color):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = color
-		m.roughness = 0.2
+		m.roughness = 0.35
 		if color.a < 1.0:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		materials[color] = m
@@ -696,16 +710,8 @@ func cube(pos, s, color):
 	var holder = Node3D.new()
 	holder.position = pos
 	stage.add_child(holder)
-	var body = block(holder, Vector3(0, 0.3, 0) * s, Vector3(0.94, 0.62, 0.94) * s, color)
-	body.mesh = rounded
-	var index = COLORS.find(color)
-	if index >= 0:
-		var sticker = Sprite3D.new()
-		sticker.texture = sticker_textures[index]
-		sticker.pixel_size = 0.5 * s / 128.0
-		sticker.rotation_degrees.x = -90
-		sticker.position.y = 0.63 * s
-		holder.add_child(sticker)
+	block(holder, Vector3(0, 0.25, 0) * s, Vector3(0.92, 0.5, 0.92) * s, color)
+	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.18))
 	return holder
 
 # Screen point to a point on a horizontal plane (0 = board, 0.6 = top of a cube)
@@ -729,7 +735,7 @@ func target_cell(shape_id):
 func refresh():
 	for n in stage.get_children():
 		n.queue_free()
-	block(stage, Vector3(4, -0.2, 4), Vector3(8.24, 0.2, 8.24), Color("14162b"))
+	block(stage, Vector3(4, -0.2, 4), Vector3(8.24, 0.2, 8.24), Color("0a0e18"))
 	for y in logic.SIZE:
 		for x in logic.SIZE:
 			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("2b2f55"))
@@ -739,7 +745,6 @@ func refresh():
 					mark_bomb(holder, 1.0)
 				if logic.ice.has(Vector2i(x, y)):
 					var shell = block(holder, Vector3(0, 0.36, 0), Vector3(1.0, 0.76, 1.0), Color(0.82, 0.95, 1.0, 0.6))
-					shell.mesh = rounded
 				if logic.crystals.has(Vector2i(x, y)):
 					var gem = block(holder, Vector3(0, 0.9, 0), Vector3.ONE * 0.34, Color("7df9ff"))
 					gem.rotation_degrees = Vector3(35, 45, 0)
@@ -768,7 +773,10 @@ func refresh():
 			var holder = cube(corner + Vector3(c.x + 0.5, 1.0, c.y + 0.5), 1.0, COLORS[p.color])
 			if p.get("bomb", -1) == k:
 				mark_bomb(holder, 1.0)
-	score_label.text = str(logic.score)
+	var shown = logic.score
+	if level >= 0:
+		shown = total_score + (logic.score if level >= unlocked else 0)
+	score_label.text = str(shown)
 	best_label.text = say("BLAST BEST" if blast_mode else "BEST") + " " + str(current_best())
 	if level >= 0:
 		best_label.text = say("LEVEL") + " " + str(level + 1) + " | " + say("MOVES") + " " + str(moves) + " | " + goal_text()
