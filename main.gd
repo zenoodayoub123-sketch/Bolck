@@ -43,7 +43,23 @@ const THEMES = [
 	{"id": "classic", "name": "THEME CLASSIC", "price": 0, "colors": ["ff4d5e", "ffab1f", "2fd07a", "2f8cff", "9b5cff", "eef3ff"]},
 	{"id": "candy", "name": "THEME CANDY", "price": 500, "colors": ["ff7aa2", "ffc38a", "8fe3b0", "8cc8ff", "c5a3ff", "fff6fb"]},
 	{"id": "neon", "name": "THEME NEON", "price": 1000, "colors": ["ff2bd6", "f4ff1f", "00ffa3", "00d5ff", "8a5bff", "ffffff"]},
-	{"id": "royal", "name": "THEME ROYAL", "price": 2000, "colors": ["c92a4b", "e0a526", "12866a", "2352b8", "6a3cc0", "f6ecd0"]}
+	{"id": "royal", "name": "THEME ROYAL", "price": 2000, "colors": ["c92a4b", "e0a526", "12866a", "2352b8", "6a3cc0", "f6ecd0"]},
+	{"id": "ocean", "name": "THEME OCEAN", "price": 800, "colors": ["0fb5c9", "2a7de1", "34d6a0", "6ee7f2", "4b5fd6", "effcff"]},
+	{"id": "sunset", "name": "THEME SUNSET", "price": 1500, "colors": ["ff5e7a", "ff8a4c", "ffc14d", "c04bd6", "7a4fd0", "fff2e0"]}
+]
+# Backdrop colours, top and bottom
+const SKIES = [
+	{"id": "night", "name": "SKY NIGHT", "price": 0, "colors": ["12123f", "301761"]},
+	{"id": "sea", "name": "SKY SEA", "price": 600, "colors": ["04213d", "0a5c70"]},
+	{"id": "forest", "name": "SKY FOREST", "price": 900, "colors": ["0a2418", "1d5a3a"]},
+	{"id": "dusk", "name": "SKY DUSK", "price": 1200, "colors": ["2a1145", "8a2f4e"]},
+	{"id": "lava", "name": "SKY LAVA", "price": 1800, "colors": ["1c0a10", "7a2414"]},
+	{"id": "space", "name": "SKY SPACE", "price": 2500, "colors": ["02020a", "141a4d"]}
+]
+# Single-use helpers, used from the pause menu
+const BOOSTS = [
+	{"id": "energy", "name": "BOOST ENERGY", "price": 150, "icon": "LIGHTNING"},
+	{"id": "moves", "name": "BOOST MOVES", "price": 250, "icon": "AGAIN"}
 ]
 const REVIVE_COST = 200
 const BACKGROUND = """
@@ -80,6 +96,7 @@ var duel = 0
 var duel_seed = 0
 var duel_turn = 0
 var energy_bar
+var shop_tab = 0
 const DUEL_PIECES = 45
 const DUEL_PRIZE = 100
 var shake_tween
@@ -121,6 +138,10 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
+	"THEME OCEAN": "المحيط", "THEME SUNSET": "الغروب",
+	"SKY NIGHT": "الليل", "SKY SEA": "البحر", "SKY FOREST": "الغابة", "SKY DUSK": "المغيب", "SKY LAVA": "البركان", "SKY SPACE": "الفضاء",
+	"BOOST ENERGY": "طاقة كاملة", "BOOST MOVES": "+5 حركات", "BOOST HINT": "استخدمها من زر الإيقاف أثناء اللعب",
+	"TAB CUBES": "مكعبات", "TAB SKIES": "خلفيات", "TAB BOOSTS": "أدوات",
 	"STARS": "النجوم", "DAY": "اليوم",
 	"PIECES LEFT": "باقي قطع", "CHALLENGE DONE": "خلص دورك!", "SCORE SENT": "نتيجتك بتنبعت لصاحبك", "CHALLENGES": "التحديات",
 	"THEME CLASSIC": "الكلاسيكي", "THEME CANDY": "الحلوى", "THEME NEON": "النيون", "THEME ROYAL": "الملكي",
@@ -287,7 +308,13 @@ func show_screen(which):
 		map_screen()
 	elif which == "pause":
 		label(menu, "PAUSED", 200, 72, Color("eef3ff"))
-		picture(menu, logo_texture, Vector2(305, 300), 110)
+		if duel == 0:
+			var spot = 0
+			for item in BOOSTS:
+				if stock(item.id) > 0 and (item.id == "energy" or level >= 0):
+					var use = tile("", item.icon, Rect2(70 + 300 * spot, 320, 280, 90), "#ffc531", use_boost.bind(item.id), 24, false, "#5a2fb0")
+					use.text = say(item.name) + " x" + str(stock(item.id))
+					spot += 1
 		button("RESUME", "PLAY", "#3fc49a", 450, show_screen.bind(""))
 		if duel == 0:
 			button("RESTART" if level >= 0 else "NEW GAME", "AGAIN", "#d9a441", 570, new_game)
@@ -376,47 +403,118 @@ func apply_theme():
 	for theme in THEMES:
 		if theme.id == id or colors.is_empty():
 			colors = theme.colors.map(func(hex): return Color(hex))
+	var sky = meta.get_value("shop", "sky", "night")
+	for item in SKIES:
+		if item.id == sky:
+			background.set_shader_parameter("top_color", Color(item.colors[0]))
+			background.set_shader_parameter("low_color", Color(item.colors[1]))
 
-# Buys the theme if needed, then wears it
-func pick_theme(theme):
-	var owned = meta.get_value("shop", "owned", ["classic"])
-	if not theme.id in owned:
-		if coins() < theme.price:
+# Buys a look if needed, then wears it; "kind" is "theme" or "sky"
+func pick_look(item, kind):
+	var list = "owned" if kind == "theme" else "skies"
+	var owned = meta.get_value("shop", list, ["classic" if kind == "theme" else "night"])
+	if not item.id in owned:
+		if coins() < item.price:
 			return
-		add_coins(-theme.price)
-		owned.append(theme.id)
-		meta.set_value("shop", "owned", owned)
+		add_coins(-item.price)
+		owned.append(item.id)
+		meta.set_value("shop", list, owned)
 		fanfare(523.0, [1.0, 1.25, 1.5, 2.0])
-	meta.set_value("shop", "theme", theme.id)
+	meta.set_value("shop", kind, item.id)
 	meta.save(META)
 	apply_theme()
 	refresh()
 	show_screen("shop")
 
+func stock(id):
+	return meta.get_value("inv", id, 0)
+
+func buy_boost(item):
+	if coins() < item.price:
+		return
+	add_coins(-item.price)
+	meta.set_value("inv", item.id, stock(item.id) + 1)
+	meta.save(META)
+	fanfare(523.0, [1.0, 1.5, 2.0])
+	show_screen("shop")
+
+func use_boost(id):
+	if stock(id) < 1 or duel > 0:
+		return
+	if id == "energy":
+		logic.energy = 100
+	else:
+		moves += 5
+	meta.set_value("inv", id, stock(id) - 1)
+	meta.save(META)
+	fanfare(440.0, [1.0, 1.5, 2.0])
+	show_screen("")
+	save_game()
+	refresh()
+
+func open_shop_tab(i):
+	shop_tab = i
+	show_screen("shop")
+
 func shop_screen():
-	label(menu, "SHOP", 60, 64, Color("ffc531"))
-	picture(menu, glyph_textures["COIN"], Vector2(270, 158), 56)
-	var amount = label(menu, str(coins()), 160, 40, Color("ffc531"))
+	# Striped shop awning with a scalloped edge
+	for k in 8:
+		var stripe = Color("ff4d6d") if k % 2 == 0 else Color("fff4f6")
+		square(menu, Vector2(90 * k, 74), Vector2(90, 90), stripe, 45)
+		square(menu, Vector2(90 * k, -20), Vector2(90, 139), stripe, 0)
+	square(menu, Vector2(190, 36), Vector2(340, 100), Color("1a1247"), 30)
+	label(menu, "SHOP", 40, 58, Color("ffc531"))
+	square(menu, Vector2(245, 182), Vector2(230, 62), Color("1a1247"), 31)
+	picture(menu, glyph_textures["COIN"], Vector2(258, 185), 56)
+	var amount = label(menu, str(coins()), 184, 38, Color("ffc531"))
 	amount.position.x = 30
-	var owned = meta.get_value("shop", "owned", ["classic"])
-	var current = meta.get_value("shop", "theme", "classic")
-	for i in THEMES.size():
-		var theme = THEMES[i]
-		var top = 250 + 205 * i
-		square(menu, Vector2(40, top), Vector2(640, 185), Color("232170"), 28)
-		var title = label(menu, theme.name, top + 10, 30)
-		title.position.x = 40
-		title.size.x = 640
+	var tabs = ["TAB CUBES", "TAB SKIES", "TAB BOOSTS"]
+	for i in 3:
+		var on = i == shop_tab
+		tile(tabs[i], "STAR", Rect2(20 + 230 * i, 262, 220, 76), "#ffe45c" if on else "#4a4790", open_shop_tab.bind(i), 26, false, "#c9780a" if on else "#232170").icon = null
+	var items = [THEMES, SKIES, BOOSTS][shop_tab]
+	for i in items.size():
+		shop_card(items[i], Vector2(30 + 340 * (i % 2), 360 + 258 * int(i / 2)))
+	if shop_tab == 2:
+		label(menu, "BOOST HINT", 660, 28, Color("b9c2ff"))
+	tile("HOME", "HOME", Rect2(200, 1160, 320, 90), "#8b5cf6", show_screen.bind("home"), 30, false)
+
+# One product on the shelf: picture, name and price tag
+func shop_card(item, at):
+	square(menu, at, Vector2(320, 244), Color("2a2778"), 28)
+	square(menu, at + Vector2(10, 10), Vector2(300, 112), Color("1a1247"), 20)
+	var title = label(menu, item.name, at.y + 122, 28)
+	title.position.x = at.x
+	title.size.x = 320
+	var rect = Rect2(at.x + 50, at.y + 162, 220, 74)
+	if shop_tab == 2:
+		picture(menu, glyph_textures[item.icon], at + Vector2(112, 18), 96)
+		var count = label(menu, "x" + str(stock(item.id)), at.y + 76, 30, Color("ffc531"))
+		count.position.x = at.x + 110
+		count.size.x = 200
+		var buy = tile("", "COIN", rect, "#ffc531", buy_boost.bind(item), 26, false, "#c9780a")
+		buy.text = str(item.price)
+		buy.disabled = coins() < item.price
+		return
+	var kind = "theme" if shop_tab == 0 else "sky"
+	if shop_tab == 0:
 		for k in 5:
-			square(menu, Vector2(70 + 66 * k, top + 85), Vector2(56, 56), Color(theme.colors[k]), 14)
-		var mine = theme.id in owned
-		var text = say("IN USE") if theme.id == current else (say("USE") if mine else str(theme.price))
-		var b = tile("", "COIN", Rect2(440, top + 75, 215, 86), "#ffc531" if not mine else "#2ed9a3", pick_theme.bind(theme), 26, false, "#c9780a" if not mine else "#1f9d72")
-		b.text = text
-		if mine:
-			b.icon = null
-		b.disabled = theme.id == current or (not mine and coins() < theme.price)
-	tile("HOME", "HOME", Rect2(200, 1130, 320, 90), "#8b5cf6", show_screen.bind("home"), 30, false)
+			var spot = [Vector2(62, 24), Vector2(126, 24), Vector2(190, 24), Vector2(94, 70), Vector2(158, 70)][k]
+			square(menu, at + spot + Vector2(0, 5), Vector2(60, 42), Color(item.colors[k]).darkened(0.4), 10)
+			square(menu, at + spot, Vector2(60, 40), Color(item.colors[k]), 10)
+	else:
+		for k in 6:
+			square(menu, at + Vector2(24, 18 + 16 * k), Vector2(272, 17), Color(item.colors[0]).lerp(Color(item.colors[1]), k / 5.0), 3)
+		for k in 7:
+			square(menu, at + Vector2(44 + 37 * k, 30 + (k * 29) % 60), Vector2(6, 6), Color(1, 1, 1, 0.8), 3)
+	var owned = meta.get_value("shop", "owned" if kind == "theme" else "skies", ["classic" if kind == "theme" else "night"])
+	var mine = item.id in owned
+	var used = meta.get_value("shop", kind, "classic" if kind == "theme" else "night") == item.id
+	var b = tile("", "COIN", rect, "#2ed9a3" if mine else "#ffc531", pick_look.bind(item, kind), 26, false, "#1f9d72" if mine else "#c9780a")
+	b.text = say("IN USE") if used else (say("USE") if mine else str(item.price))
+	if mine:
+		b.icon = null
+	b.disabled = used or (not mine and coins() < item.price)
 
 # Spend coins to carry on a lost game, once per game
 func revive():
@@ -1281,7 +1379,7 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 			best = logic.score
 			FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 
-const ENGLISH = {"DAY": "day", "THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
+const ENGLISH = {"THEME OCEAN": "Ocean", "THEME SUNSET": "Sunset", "SKY NIGHT": "Night", "SKY SEA": "Sea", "SKY FOREST": "Forest", "SKY DUSK": "Dusk", "SKY LAVA": "Lava", "SKY SPACE": "Space", "BOOST ENERGY": "Full energy", "BOOST MOVES": "+5 moves", "BOOST HINT": "Use them from the pause button", "TAB CUBES": "Cubes", "TAB SKIES": "Skies", "TAB BOOSTS": "Boosts", "DAY": "day", "THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
 
 func say(text):
 	return ARABIC.get(text, text) if arabic else ENGLISH.get(text, text)
@@ -1488,6 +1586,16 @@ func refresh():
 			show_screen("win")
 		elif over:
 			show_screen("over")
+
+func _notification(what):
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if screen == "":
+		show_screen("pause")
+	elif screen == "home":
+		get_tree().quit()
+	elif screen != "tutorial":
+		show_screen("home")
 
 func _input(event):
 	# Browsers only allow audio after the first touch
