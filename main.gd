@@ -29,7 +29,6 @@ var box = BoxMesh.new()
 var materials = {}
 var score_label
 var best_label
-var over_label
 var energy_label
 var buttons = []
 var mode = -1
@@ -37,7 +36,9 @@ var sound_on = true
 var music_on = true
 var motion_on = true
 var music = AudioStreamPlayer.new()
-var toggles = []
+var menu = CanvasLayer.new()
+var screen = ""
+var start_best = 0
 enum {HAMMER, BOMB, LIGHTNING, SHUFFLE, RAINBOW}
 const ABILITIES = [
 	{"name": "HAMMER", "cost": 30},
@@ -78,7 +79,6 @@ func _ready():
 	label(hud, "BLOCKVERSE", 30, 48, Color("3da9fc"))
 	score_label = label(hud, "", 90, 64)
 	best_label = label(hud, "", 170, 28, Color("9aa0c3"))
-	over_label = label(hud, "", 500, 54, Color("ffb020"))
 	energy_label = label(hud, "", 1125, 26, Color("a66cff"))
 	for i in ABILITIES.size():
 		var top = i < 3
@@ -87,15 +87,70 @@ func _ready():
 		b.position.x = width * (i if top else i - 3)
 		b.size = Vector2(width, 50)
 		buttons.append(b)
-	for place in [Vector2(20, 90), Vector2(20, 140), Vector2(520, 90)]:
-		var t = label(hud, "", place.y, 22, Color("9aa0c3"))
-		t.position.x = place.x
-		t.size = Vector2(180, 44)
-		toggles.append(t)
+	var pause_label = label(hud, "PAUSE", 100, 26, Color("9aa0c3"))
+	pause_label.position.x = 20
+	pause_label.size = Vector2(160, 50)
+	menu.layer = 2
+	add_child(menu)
 	load_settings()
 	music.stream = make_music()
 	add_child(music)
 	restart()
+	show_screen("home")
+
+# Full-screen menus: "home", "pause", "over"; "" goes back to the board
+func show_screen(which):
+	screen = which
+	for n in menu.get_children():
+		n.queue_free()
+	if which == "":
+		return
+	var shade = ColorRect.new()
+	shade.color = Color(0.08, 0.09, 0.17, 0.95)
+	shade.size = Vector2(720, 1280)
+	menu.add_child(shade)
+	if which == "home":
+		label(menu, "BLOCKVERSE", 200, 84, Color("3da9fc"))
+		label(menu, "BEST " + str(best), 330, 32, Color("9aa0c3"))
+		button("CONTINUE" if logic.score > 0 and not over else "PLAY", 450, play)
+		toggle_buttons(600)
+	elif which == "pause":
+		label(menu, "PAUSED", 220, 64)
+		button("RESUME", 380, show_screen.bind(""))
+		button("NEW GAME", 500, new_game)
+		toggle_buttons(640)
+		button("HOME", 1030, show_screen.bind("home"))
+	else:
+		label(menu, "GAME OVER", 220, 72, Color("ffb020"))
+		label(menu, str(logic.score), 350, 110)
+		var new_best = logic.score > start_best
+		label(menu, "NEW BEST!" if new_best else "BEST " + str(best), 500, 36, Color("2ed6a1"))
+		button("PLAY AGAIN", 640, new_game)
+		button("HOME", 760, show_screen.bind("home"))
+
+func button(value, y, action):
+	var b = Button.new()
+	b.text = value
+	b.position = Vector2(160, y)
+	b.size = Vector2(400, 90)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 34)
+	menu.add_child(b)
+	b.pressed.connect(action)
+
+func toggle_buttons(y):
+	button("SOUND " + ("ON" if sound_on else "OFF"), y, press_toggle.bind(0))
+	button("MUSIC " + ("ON" if music_on else "OFF"), y + 110, press_toggle.bind(1))
+	button("MOTION " + ("ON" if motion_on else "OFF"), y + 220, press_toggle.bind(2))
+
+func play():
+	if over:
+		restart()
+	show_screen("")
+
+func new_game():
+	restart()
+	show_screen("")
 
 func load_settings():
 	var cfg = ConfigFile.new()
@@ -117,6 +172,7 @@ func press_toggle(i):
 	cfg.set_value("game", "motion", motion_on)
 	cfg.save(SETTINGS)
 	update_music()
+	show_screen(screen)
 
 func update_music():
 	if not music_on:
@@ -234,6 +290,7 @@ func label(parent, value, y, size, color = Color.WHITE):
 
 func restart():
 	logic.reset()
+	start_best = best
 	pieces = logic.new_pieces()
 	over = false
 	drag = -1
@@ -330,30 +387,26 @@ func refresh():
 	energy_label.text = "PRISM ENERGY " + str(logic.energy) + " / 100"
 	if not over and not any_piece_fits():
 		energy_label.text = "NO MOVES - USE A POWER"
-	toggles[0].text = "SOUND " + ("ON" if sound_on else "OFF")
-	toggles[1].text = "MUSIC " + ("ON" if music_on else "OFF")
-	toggles[2].text = "MOTION " + ("ON" if motion_on else "OFF")
 	for i in ABILITIES.size():
 		var a = ABILITIES[i]
 		buttons[i].text = ("> " if mode == i else "") + a.name + "  " + str(a.cost)
 		buttons[i].modulate.a = 1.0 if logic.energy >= a.cost else 0.35
-	over_label.text = "GAME OVER\nTAP TO PLAY AGAIN" if over else ""
+	if over and screen == "":
+		show_screen("over")
 
 func _input(event):
+	# Browsers only allow audio after the first touch
+	if event is InputEventMouseButton and event.pressed:
+		update_music()
+	# While a menu is open, its buttons handle the touch
+	if screen != "":
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
 		if event.pressed:
-			# Browsers only allow audio after the first touch
-			update_music()
-			if pointer.y < 190 and (pointer.x < 200 or pointer.x > 520):
-				if pointer.x > 520:
-					press_toggle(2)
-				else:
-					press_toggle(0 if pointer.y < 137 else 1)
-				refresh()
-				return
-			if over:
-				restart()
+			if pointer.y < 190 and pointer.x < 200:
+				show_screen("pause")
+				get_viewport().set_input_as_handled()
 				return
 			if pointer.y > 1162:
 				if pointer.y < 1220:
