@@ -12,6 +12,15 @@ const SETTINGS = "user://settings.cfg"
 # The mark of the game: an isometric cube
 const LOGO = '<path d="M64 8L114 36L64 64L14 36Z" fill="#4cc9f0"/><path d="M14 36L64 64V120L14 92Z" fill="#2f7dd1"/><path d="M114 36L64 64V120L114 92Z" fill="#7c5cc9"/><path d="M64 8L114 36V92L64 120L14 92V36ZM14 36L64 64L114 36M64 64V120" stroke="#eef3ff" stroke-width="3" fill="none" stroke-linejoin="round"/>'
 const GLYPHS = {
+	"GIFT": '<path d="M20 50H108V68H20ZM28 74H60V112H28ZM68 74H100V112H68ZM60 46C30 46 28 14 48 18C58 20 62 34 64 42C66 34 70 20 80 18C100 14 98 46 68 46Z" fill="#fff"/>',
+	"CALENDAR": '<path d="M20 28H108V48H20ZM20 56H108V112H20ZM36 12H48V34H36ZM80 12H92V34H80Z" fill="#fff"/>',
+	"TROPHY": '<path d="M36 18H92V50C92 70 80 82 70 85V98H88V112H40V98H58V85C48 82 36 70 36 50ZM14 28H30V40H24C24 50 28 54 34 56L30 66C18 62 14 50 14 40ZM98 28H114V40C114 50 110 62 98 66L94 56C100 54 104 50 104 40H98Z" fill="#fff"/>',
+	"FRIENDS": '<path d="M46 26a20 20 0 1 0 .1 0ZM8 108C8 58 84 58 84 108ZM88 34a16 16 0 1 0 .1 0ZM88 72C108 72 122 86 122 108H94C94 92 88 82 78 76Z" fill="#fff"/>',
+	"USER": '<path d="M64 14a26 26 0 1 0 .1 0ZM16 114C16 58 112 58 112 114Z" fill="#fff"/>',
+	"SWORDS": '<path d="M14 14L40 18L96 74L106 64L116 74L100 90L112 104L104 112L90 100L74 116L64 106L74 96L18 40ZM114 14L88 18L68 38L86 56L110 40ZM42 64L32 74L22 64L12 74L28 90L16 104L24 112L38 100L54 116L64 106L54 96L60 90Z" fill="#fff"/>',
+	"SHOP": '<path d="M22 16H106L118 46C118 62 92 62 91 46C90 62 65 62 64 46C63 62 38 62 37 46C36 62 10 62 10 46ZM22 68H46V112H22ZM52 68H106V112H52Z" fill="#fff"/>',
+	"STAR": '<path d="M64 10L80 46L118 50L89 76L98 114L64 94L30 114L39 76L10 50L48 46Z" fill="#fff"/>',
+	"GEAR": '<path d="M54 8H74L78 26L94 18L108 32L100 48L120 54V74L100 80L108 96L94 110L78 102L74 120H54L50 102L34 110L20 96L28 80L8 74V54L28 48L20 32L34 18L50 26ZM64 44a20 20 0 1 0 .1 0Z" fill="#fff"/>',
 	"HAMMER": '<g transform="rotate(-35 64 62)"><rect x="32" y="28" width="64" height="28" rx="8" fill="#fff"/><rect x="56" y="52" width="16" height="52" rx="7" fill="#fff"/></g>',
 	"BOMB": '<circle cx="58" cy="72" r="30" fill="#fff"/><rect x="70" y="36" width="20" height="20" rx="5" fill="#fff"/><path d="M86 40Q94 20 108 30" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>',
 	"LIGHTNING": '<path d="M74 16L34 68H60L52 108L96 52H68Z" fill="#fff"/>',
@@ -80,6 +89,7 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
+	"PLAY NOW": "العب الآن", "CHALLENGE": "تحدي الأصدقاء", "FIND FRIENDS": "ابحث عن أصدقاء", "REWARDS": "المكافآت", "TASKS": "المهام", "LEADERS": "المتصدرين", "FRIENDS": "الأصدقاء", "SHOP": "المتجر", "AWARDS": "الإنجازات", "MAIN": "الرئيسية", "EVENTS": "الأحداث", "PROFILE": "ملفي", "GUEST": "ضيف - سجّل الدخول", "SOON": "قريبًا", "RECORDS": "سجلاتك", "HIGH SCORE": "أعلى نتيجة", "SIGN IN": "سجّل الدخول", "NEEDS ACCOUNT": "هذه الميزة تحتاج حسابًا", "GUEST PLAY": "تابع اللعب كضيف", "CHOOSE": "اختر النمط", "GOOGLE SOON": "غوغل (قريبًا)", "EMAIL SOON": "الإيميل (قريبًا)",
 	"CONTINUE": "إكمال اللعب", "SETTINGS": "الإعدادات",
 	"PREV": "السابق", "NEXT": "التالي", "MY LEVEL": "مرحلتي",
 	"BEST": "الأفضل", "BLAST BEST": "أفضل تفجير", "PRISM ENERGY": "طاقة المنشور",
@@ -194,32 +204,33 @@ func show_screen(which):
 	shade.color = Color(0.03, 0.05, 0.10, 0.94)
 	shade.size = Vector2(720, 1280)
 	menu.add_child(shade)
-	if which == "home":
+	if which in ["home", "modes", "login"]:
 		var art = TextureRect.new()
-		art.texture = load("res://loading.png")
+		art.texture = load("res://home.jpg")
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		menu.add_child(art)
-		var panel = ColorRect.new()
-		panel.color = Color(0.07, 0.09, 0.27, 0.97)
-		panel.position = Vector2(0, 560)
-		panel.size = Vector2(720, 720)
-		menu.add_child(panel)
-	if which == "home" or which == "pause" or which == "settings":
+		shade.color.a = 0.0 if which == "home" else 0.82
+		menu.move_child(shade, -1)
+	if which == "pause" or which == "settings":
 		var lang = button("", "MOTION", "#8b95ad", 40, press_toggle.bind(3))
 		lang.icon = null
 		lang.text = "English" if arabic else "العربية"
 		lang.position.x = 500
 		lang.size = Vector2(190, 70)
 	if which == "home":
-		var resume = button("CONTINUE", "PLAY", "#3fc49a", 590, continue_game)
-		var saved = FileAccess.file_exists(GAME)
-		resume.disabled = not saved
-		paint(resume, "#25b86f" if saved else "#4a5266")
-		paint(button("CLASSIC", "PLAY", "#2f7dd1", 705, play_classic), "#1f86e5")
-		paint(button("BLAST", "BOMB", "#e0607e", 820, play_blast), "#e8485f")
-		paint(button("ADVENTURE", "HOME", "#9b86f0", 935, open_map), "#8a5be0")
-		paint(button("SETTINGS", "MOTION", "#d9a441", 1050, show_screen.bind("settings")), "#e8981c")
-		label(menu, say("BEST") + " " + str(best), 1180, 32, Color("f2d28a"))
+		home_screen()
+	elif which == "modes":
+		label(menu, "CHOOSE", 250, 64)
+		paint(button("CLASSIC", "PLAY", "#2f7dd1", 450, play_classic), "#2563c9")
+		paint(button("BLAST", "BOMB", "#e0607e", 580, play_blast), "#c93a62")
+		paint(button("ADVENTURE", "HOME", "#9b86f0", 710, open_map), "#6d45c9")
+		button("HOME", "HOME", "#9b86f0", 900, show_screen.bind("home"))
+	elif which == "login":
+		label(menu, "SIGN IN", 260, 72)
+		label(menu, "NEEDS ACCOUNT", 390, 32, Color("8b95ad"))
+		button("GOOGLE SOON", "USER", "#4a5266", 520, soon).disabled = true
+		button("EMAIL SOON", "USER", "#4a5266", 640, soon).disabled = true
+		paint(button("GUEST PLAY", "PLAY", "#3fc49a", 820, show_screen.bind("home")), "#1f9d72")
 	elif which == "settings":
 		label(menu, "SETTINGS", 200, 72, Color("eef3ff"))
 		toggle_buttons(450)
@@ -499,6 +510,79 @@ func paint(b, color):
 	style.border_color = Color(color).darkened(0.35)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(state, style)
+
+func tile(value, glyph, rect, edge, action, font_size = 20, stacked = true, fill = "#d9141a3a"):
+	var b = button(value, glyph, edge, rect.position.y, action)
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color.from_string(fill, Color.BLACK)
+	style.set_corner_radius_all(16)
+	style.set_border_width_all(2)
+	style.border_color = Color(edge)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(state, style)
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_constant_override("h_separation", 10)
+	b.add_theme_constant_override("icon_max_width", 40 if stacked else 46)
+	b.expand_icon = false
+	if stacked:
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.position = rect.position
+	b.size = rect.size
+	return b
+
+func soon():
+	var l = label(menu, "SOON", 470, 44, Color("7df9ff"))
+	var t = l.create_tween()
+	t.tween_interval(0.8)
+	t.tween_property(l, "modulate:a", 0.0, 0.4)
+	t.tween_callback(l.queue_free)
+
+# Playing needs no account; the social screens ask for one
+func home_screen():
+	var logo = TextureRect.new()
+	logo.texture = load("res://logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.position = Vector2(180, 92)
+	logo.size = Vector2(360, 240)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(logo)
+	var login = show_screen.bind("login")
+	tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", login, 19, false)
+	tile("SOON", "STAR", Rect2(296, 22, 140, 58), "#d9a441", soon, 18, false)
+	tile("SOON", "STAR", Rect2(448, 22, 140, 58), "#4cc9f0", soon, 18, false)
+	tile("", "GEAR", Rect2(624, 16, 82, 70), "#7c5cc9", show_screen.bind("settings"), 18, false)
+	tile("REWARDS", "GIFT", Rect2(14, 130, 116, 104), "#e0607e", soon)
+	tile("TASKS", "CALENDAR", Rect2(14, 248, 116, 104), "#4cc9f0", soon)
+	tile("LEADERS", "TROPHY", Rect2(590, 130, 116, 104), "#d9a441", login)
+	tile("FRIENDS", "FRIENDS", Rect2(590, 248, 116, 104), "#9b86f0", login)
+	var card = Panel.new()
+	var look = StyleBoxFlat.new()
+	look.bg_color = Color(0.07, 0.08, 0.22, 0.85)
+	look.set_corner_radius_all(18)
+	look.set_border_width_all(2)
+	look.border_color = Color("7c5cc9")
+	card.add_theme_stylebox_override("panel", look)
+	card.position = Vector2(548, 540)
+	card.size = Vector2(160, 290)
+	menu.add_child(card)
+	var rows = [["RECORDS", ""], ["HIGH SCORE", str(best)], ["BLAST BEST", str(best_blast)], ["LEVEL", str(unlocked + 1)]]
+	for i in rows.size():
+		var top = 12 if i == 0 else 58 + 76 * (i - 1)
+		var name_label = label(card, rows[i][0], top, 24 if i == 0 else 18, Color("eef3ff"))
+		name_label.size.x = 160
+		if i > 0:
+			var value_label = label(card, rows[i][1], top + 28, 28, Color("f2d28a"))
+			value_label.size.x = 160
+	tile("PLAY NOW", "PLAY", Rect2(140, 880, 440, 110), "#ffe45c", show_screen.bind("modes"), 40, false, "#e8920c")
+	var saved = FileAccess.file_exists(GAME)
+	var resume = tile("CONTINUE", "AGAIN", Rect2(190, 1004, 340, 76), "#3fc49a" if saved else "#4a5266", continue_game, 26, false)
+	resume.disabled = not saved
+	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", login, 24, false, "#5a2fb0")
+	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", login, 24, false, "#1d55b8")
+	var nav = [["SHOP", "SHOP", soon], ["AWARDS", "TROPHY", soon], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", login]]
+	for i in nav.size():
+		tile(nav[i][0], nav[i][1], Rect2(144 * i + 2, 1186, 140, 92), "#ffe45c" if i == 2 else "#3a4280", nav[i][2], 18, true, "#c9780a" if i == 2 else "#f0141a3a")
 
 func goal_met():
 	var goal = current_level
