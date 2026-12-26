@@ -4,51 +4,61 @@ const Logic = preload("res://board_logic.gd")
 const AuthJS = preload("res://auth_js.gd")
 const SLOT_Y = 1040.0
 const LIFT = 160.0
-const COLORS = [Color("d9486b"), Color("dd9a2c"), Color("1e9e78"), Color("2f7dd1"), Color("7c5cc9"), Color("dfe6f2")]
 const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
-const GAME = "user://game.save"
+# Coming-soon buttons stay hidden until their features exist
+const SHOW_SOON = false
 const LOGIC_FIELDS = ["grid", "score", "combo", "energy", "ice", "crystals", "lines_cleared", "bombs"]
 const SETTINGS = "user://settings.cfg"
 # The mark of the game: an isometric cube
 const LOGO = '<path d="M64 8L114 36L64 64L14 36Z" fill="#4cc9f0"/><path d="M14 36L64 64V120L14 92Z" fill="#2f7dd1"/><path d="M114 36L64 64V120L114 92Z" fill="#7c5cc9"/><path d="M64 8L114 36V92L64 120L14 92V36ZM14 36L64 64L114 36M64 64V120" stroke="#eef3ff" stroke-width="3" fill="none" stroke-linejoin="round"/>'
 const GLYPHS = {
-	"GIFT": '<path d="M20 50H108V68H20ZM28 74H60V112H28ZM68 74H100V112H68ZM60 46C30 46 28 14 48 18C58 20 62 34 64 42C66 34 70 20 80 18C100 14 98 46 68 46Z" fill="#fff"/>',
-	"CALENDAR": '<path d="M20 28H108V48H20ZM20 56H108V112H20ZM36 12H48V34H36ZM80 12H92V34H80Z" fill="#fff"/>',
-	"TROPHY": '<path d="M36 18H92V50C92 70 80 82 70 85V98H88V112H40V98H58V85C48 82 36 70 36 50ZM14 28H30V40H24C24 50 28 54 34 56L30 66C18 62 14 50 14 40ZM98 28H114V40C114 50 110 62 98 66L94 56C100 54 104 50 104 40H98Z" fill="#fff"/>',
-	"FRIENDS": '<path d="M46 26a20 20 0 1 0 .1 0ZM8 108C8 58 84 58 84 108ZM88 34a16 16 0 1 0 .1 0ZM88 72C108 72 122 86 122 108H94C94 92 88 82 78 76Z" fill="#fff"/>',
-	"USER": '<path d="M64 14a26 26 0 1 0 .1 0ZM16 114C16 58 112 58 112 114Z" fill="#fff"/>',
-	"SWORDS": '<path d="M14 14L40 18L96 74L106 64L116 74L100 90L112 104L104 112L90 100L74 116L64 106L74 96L18 40ZM114 14L88 18L68 38L86 56L110 40ZM42 64L32 74L22 64L12 74L28 90L16 104L24 112L38 100L54 116L64 106L54 96L60 90Z" fill="#fff"/>',
-	"SHOP": '<path d="M22 16H106L118 46C118 62 92 62 91 46C90 62 65 62 64 46C63 62 38 62 37 46C36 62 10 62 10 46ZM22 68H46V112H22ZM52 68H106V112H52Z" fill="#fff"/>',
-	"STAR": '<path d="M64 10L80 46L118 50L89 76L98 114L64 94L30 114L39 76L10 50L48 46Z" fill="#fff"/>',
-	"GEAR": '<path d="M54 8H74L78 26L94 18L108 32L100 48L120 54V74L100 80L108 96L94 110L78 102L74 120H54L50 102L34 110L20 96L28 80L8 74V54L28 48L20 32L34 18L50 26ZM64 44a20 20 0 1 0 .1 0Z" fill="#fff"/>',
-	"HAMMER": '<g transform="rotate(-35 64 62)"><rect x="32" y="28" width="64" height="28" rx="8" fill="#fff"/><rect x="56" y="52" width="16" height="52" rx="7" fill="#fff"/></g>',
-	"BOMB": '<circle cx="58" cy="72" r="30" fill="#fff"/><rect x="70" y="36" width="20" height="20" rx="5" fill="#fff"/><path d="M86 40Q94 20 108 30" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>',
-	"LIGHTNING": '<path d="M74 16L34 68H60L52 108L96 52H68Z" fill="#fff"/>',
-	"SHUFFLE": '<path d="M28 44H46L80 80H92M28 80H46L80 44H92" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M88 30L110 44L88 58ZM88 66L110 80L88 94Z" fill="#fff"/>',
-	"RAINBOW": '<path d="M22 88A42 42 0 0 1 106 88" stroke="#fff" stroke-width="12" fill="none"/><path d="M38 88A26 26 0 0 1 90 88" stroke="#ffe14d" stroke-width="12" fill="none"/><path d="M53 88A11 11 0 0 1 75 88" stroke="#7df9ff" stroke-width="10" fill="none"/>',
-	"PLAY": '<path d="M40 22L106 64L40 106Z" fill="#fff"/>',
-	"PAUSE": '<rect x="38" y="30" width="18" height="62" rx="6" fill="#fff"/><rect x="72" y="30" width="18" height="62" rx="6" fill="#fff"/>',
-	"HOME": '<path d="M16 62L64 18L112 62H96V108H74V80H54V108H32V62Z" fill="#fff"/>',
-	"AGAIN": '<path d="M96 50A36 36 0 1 0 100 74" stroke="#fff" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M108 24V62H70Z" fill="#fff"/>',
-	"SOUND": '<path d="M18 48H40L68 22V106L40 80H18Z" fill="#fff"/><path d="M82 44Q96 64 82 84M96 30Q120 64 96 98" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round"/>',
-	"MUSIC": '<circle cx="36" cy="96" r="18" fill="#fff"/><circle cx="92" cy="84" r="18" fill="#fff"/><path d="M50 96V30L106 18V84" stroke="#fff" stroke-width="10" fill="none" stroke-linejoin="round"/>',
-	"MOTION": '<path d="M52 16L64 52L100 64L64 76L52 112L40 76L4 64L40 52Z" fill="#fff"/><path d="M100 10L106 28L124 34L106 40L100 58L94 40L76 34L94 28Z" fill="#fff"/>'
+	"GIFT": '<path d="M62 40C40 8 14 30 40 42Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M66 40C88 8 114 30 88 42Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="22" y="60" width="84" height="54" rx="8" fill="#ff4d6d" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="14" y="40" width="100" height="26" rx="8" fill="#ff6f8a" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="54" y="40" width="20" height="74" rx="3" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M26 49H44" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"CALENDAR": '<rect x="16" y="24" width="96" height="92" rx="14" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M16 52V38Q16 24 30 24H98Q112 24 112 38V52Z" fill="#ff4d6d" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="34" y="12" width="13" height="26" rx="6" fill="#c9d2f5" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="81" y="12" width="13" height="26" rx="6" fill="#c9d2f5" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M42 84L58 100L90 68" fill="none" stroke="#1a1247" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 84L58 100L90 68" fill="none" stroke="#2ed9a3" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>',
+	"TROPHY": '<path d="M38 30H20Q18 62 46 66" fill="none" stroke="#1a1247" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M38 30H20Q18 62 46 66" fill="none" stroke="#ffc531" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M90 30H108Q110 62 82 66" fill="none" stroke="#1a1247" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M90 30H108Q110 62 82 66" fill="none" stroke="#ffc531" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="54" y="78" width="20" height="24" rx="4" fill="#ff8a1f" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="34" y="96" width="60" height="20" rx="7" fill="#8b5cf6" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M34 16H94V46Q94 82 64 86Q34 82 34 46Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M64 30L69 42L82 43L72 52L75 65L64 58L53 65L56 52L46 43L59 42Z" fill="#fff"/><path d="M44 26V48" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"FRIENDS": '<circle cx="88" cy="44" r="18" fill="#62d4ff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M60 108Q60 68 90 68Q120 68 120 108Z" fill="#2f6bff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="46" cy="42" r="23" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 116Q8 70 46 70Q84 70 84 116Z" fill="#ff4d6d" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M34 34Q38 26 48 25" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"USER": '<circle cx="64" cy="42" r="27" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M16 116Q16 74 64 74Q112 74 112 116Z" fill="#2f6bff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M50 33Q55 23 67 24" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"SWORDS": '<path d="M16 14L40 18L92 72L76 90L20 38Z" fill="#c9d2f5" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M112 14L88 18L36 72L52 90L108 38Z" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M62 92L92 62" fill="none" stroke="#1a1247" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M62 92L92 62" fill="none" stroke="#ffc531" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M66 92L36 62" fill="none" stroke="#1a1247" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M66 92L36 62" fill="none" stroke="#ffc531" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M86 88L104 108" fill="none" stroke="#1a1247" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="M86 88L104 108" fill="none" stroke="#ff8a1f" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 88L24 108" fill="none" stroke="#1a1247" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 88L24 108" fill="none" stroke="#ff8a1f" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>',
+	"SHOP": '<rect x="24" y="56" width="80" height="60" rx="6" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="52" y="76" width="26" height="40" rx="4" fill="#2f6bff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M22 16H106L118 46Q118 62 105 62Q92 62 91 48Q90 62 78 62Q65 62 64 48Q63 62 50 62Q38 62 37 48Q36 62 23 62Q10 62 10 46Z" fill="#ff4d6d" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M50 20L46 46H64V20ZM82 20H64H78L82 46H91Z" fill="#fff" opacity="0.85"/>',
+	"STAR": '<path d="M64 12L79 45L115 49L88 74L96 110L64 91L32 110L40 74L13 49L49 45Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M52 50L63 27" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"COIN": '<circle cx="64" cy="64" r="52" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="64" cy="64" r="36" fill="#ff8a1f"/><path d="M64 36L72 55L92 57L77 70L81 90L64 80L47 90L51 70L36 57L56 55Z" fill="#fff3b0"/><path d="M28 50Q36 28 58 24" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"GEAR": '<path d="M53 10H75L79 27L94 19L109 34L101 49L118 53V75L101 79L109 94L94 109L79 101L75 118H53L49 101L34 109L19 94L27 79L10 75V53L27 49L19 34L34 19L49 27Z" fill="#c9d2f5" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="64" cy="64" r="19" fill="#8b5cf6" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"HOME": '<rect x="30" y="56" width="68" height="58" rx="6" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="52" y="78" width="24" height="36" rx="6" fill="#ff8a1f" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 62L64 14L118 62L106 74L64 37L22 74Z" fill="#ff4d6d" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"PLAY": '<path d="M34 22Q34 10 46 16L108 54Q120 64 108 74L46 112Q34 118 34 106Z" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"PAUSE": '<rect x="30" y="24" width="26" height="80" rx="10" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="72" y="24" width="26" height="80" rx="10" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"AGAIN": '<path d="M98 52A37 37 0 1 0 100 76" fill="none" stroke="#1a1247" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><path d="M98 52A37 37 0 1 0 100 76" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="M118 22V66H74Z" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"SOUND": '<path d="M14 46H38L68 20V108L38 82H14Z" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M83 46Q96 64 83 82" fill="none" stroke="#1a1247" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M83 46Q96 64 83 82" fill="none" stroke="#62d4ff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M99 30Q124 64 99 98" fill="none" stroke="#1a1247" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M99 30Q124 64 99 98" fill="none" stroke="#62d4ff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>',
+	"MUSIC": '<path d="M50 94V30L106 18V82" fill="none" stroke="#1a1247" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M50 94V30L106 18V82" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34" cy="96" r="18" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="90" cy="86" r="18" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"MOTION": '<path d="M50 14L64 50L100 64L64 78L50 114L36 78L2 64L36 50Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M100 8L107 27L126 34L107 41L100 60L93 41L74 34L93 27Z" fill="#62d4ff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"HAMMER": '<g transform="rotate(40 64 64)"><rect x="54" y="50" width="20" height="70" rx="9" fill="#ff8a1f" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="24" y="18" width="80" height="40" rx="10" fill="#c9d2f5" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><rect x="24" y="18" width="22" height="40" rx="8" fill="#62d4ff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M52 28H92" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/></g>',
+	"BOMB": '<path d="M84 42Q92 16 110 26" fill="none" stroke="#1a1247" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><path d="M84 42Q92 16 110 26" fill="none" stroke="#ff8a1f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="66" y="30" width="28" height="26" rx="6" fill="#c9d2f5" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="56" cy="76" r="40" fill="#3b3170" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M32 70Q34 52 52 48" stroke="#fff" stroke-width="9" stroke-linecap="round" fill="none" opacity="0.65"/><path d="M110 8L115 21L126 27L114 31L110 43L105 31L94 26L106 21Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"LIGHTNING": '<path d="M72 8L26 72H56L46 120L104 50H72L90 8Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M70 22L46 58" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.65"/>',
+	"SHUFFLE": '<path d="M16 40H40L80 90H94" fill="none" stroke="#1a1247" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 40H40L80 90H94" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 90H40L80 40H94" fill="none" stroke="#1a1247" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 90H40L80 40H94" fill="none" stroke="#62d4ff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M90 20L118 40L90 60Z" fill="#62d4ff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M90 70L118 90L90 110Z" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
+	"RAINBOW": '<path d="M18 86A46 46 0 0 1 110 86" fill="none" stroke="#1a1247" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 86A46 46 0 0 1 110 86" fill="none" stroke="#ff4d6d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 86A32 32 0 0 1 96 86" fill="none" stroke="#ffc531" stroke-width="13"/><path d="M45 86A19 19 0 0 1 83 86" fill="none" stroke="#2ed9a3" stroke-width="13"/><circle cx="24" cy="94" r="16" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="44" cy="100" r="13" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="104" cy="94" r="16" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="84" cy="100" r="13" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>'
 }
-const BUTTON_COLORS = ["#d9a441", "#e0607e", "#4cc9f0", "#3fc49a", "#9b86f0"]
+# Face and lip colour of each ability button
+const BUTTON_COLORS = [["#ff8a1f", "#b4560a"], ["#ff4d6d", "#a81f40"], ["#2f6bff", "#183c9e"], ["#22b88a", "#0f6e52"], ["#8b5cf6", "#4f2bab"]]
+# Cube themes sold in the shop; the sixth colour is the rainbow cube
+const THEMES = [
+	{"id": "classic", "name": "THEME CLASSIC", "price": 0, "colors": ["ff4d5e", "ffab1f", "2fd07a", "2f8cff", "9b5cff", "eef3ff"]},
+	{"id": "candy", "name": "THEME CANDY", "price": 500, "colors": ["ff7aa2", "ffc38a", "8fe3b0", "8cc8ff", "c5a3ff", "fff6fb"]},
+	{"id": "neon", "name": "THEME NEON", "price": 1000, "colors": ["ff2bd6", "f4ff1f", "00ffa3", "00d5ff", "8a5bff", "ffffff"]},
+	{"id": "royal", "name": "THEME ROYAL", "price": 2000, "colors": ["c92a4b", "e0a526", "12866a", "2352b8", "6a3cc0", "f6ecd0"]}
+]
+const REVIVE_COST = 200
 const BACKGROUND = """
 shader_type spatial;
 render_mode unshaded;
-uniform vec4 top_color : source_color = vec4(0.04, 0.06, 0.12, 1.0);
-uniform vec4 low_color : source_color = vec4(0.05, 0.13, 0.20, 1.0);
+uniform vec4 top_color : source_color = vec4(0.07, 0.07, 0.25, 1.0);
+uniform vec4 low_color : source_color = vec4(0.19, 0.09, 0.38, 1.0);
 uniform float speed = 1.0;
 void fragment() {
 	vec2 uv = SCREEN_UV * vec2(1.0, 1.78);
 	vec3 col = mix(top_color.rgb, low_color.rgb, SCREEN_UV.y);
 	float a = sin((uv.x + uv.y) * 3.0 + TIME * speed * 0.15);
 	float b = sin((uv.x - uv.y * 0.6) * 4.0 - TIME * speed * 0.11);
-	col += vec3(0.02, 0.07, 0.09) * smoothstep(0.4, 1.0, a);
-	col += vec3(0.06, 0.03, 0.10) * smoothstep(0.5, 1.0, b);
+	col += vec3(0.01, 0.06, 0.16) * smoothstep(0.4, 1.0, a);
+	col += vec3(0.10, 0.03, 0.12) * smoothstep(0.5, 1.0, b);
 	vec2 grid = abs(fract(uv * 9.0) - 0.5);
 	col += step(0.485, max(grid.x, grid.y)) * 0.012;
 	ALBEDO = col;
@@ -58,6 +68,14 @@ void fragment() {
 var logic = Logic.new()
 var pieces = []
 var drag = -1
+var drag_node
+var colors = []
+var revived = false
+var paid = 0
+var earned = 0
+var tutorial_step = 0
+var ghost_node
+var ghost_cell
 var pointer = Vector2.ZERO
 var best = 0
 var over = false
@@ -87,7 +105,6 @@ var meta = ConfigFile.new()
 var gloss_cache = {}
 var account = ""
 const META = "user://meta.cfg"
-const TINTS = {"GIFT": "#ff5c7a", "CALENDAR": "#5ad8ff", "TROPHY": "#ffcc33", "FRIENDS": "#c3a6ff", "USER": "#8fd0ff", "SWORDS": "#e8ecff", "SHOP": "#ff9a5c", "STAR": "#ffd83d", "GEAR": "#cfd6ff", "HOME": "#ffb057"}
 var screen = ""
 var start_best = 0
 var level = -1
@@ -95,6 +112,10 @@ var arabic = true
 var font
 const ARABIC = {
 	"TOTAL": "المجموع",
+	"THEME CLASSIC": "الكلاسيكي", "THEME CANDY": "الحلوى", "THEME NEON": "النيون", "THEME ROYAL": "الملكي",
+	"USE": "استخدم", "IN USE": "مستخدم", "REVIVE": "أكمل اللعب", "COINS WORD": "عملة", "GOT IT": "يلا نلعب",
+	"DRAG HINT": "اسحب القطعة إلى اللوحة", "CLEAR HINT": "املأ صفًا أو عمودًا ليختفي", "POWER HINT": "المسح يشحن طاقة القدرات",
+	"GOALS": "المهام والإنجازات", "COINS": "رصيدك", "DAILY GIFT": "مكافأة اليوم", "PLACE 30": "ضع 30 قطعة اليوم", "CLEAR 10": "امسح 10 صفوف اليوم", "CLEAR 100": "امسح 100 صف", "SCORE 1000": "حقق 1000 نقطة", "FINISH 10": "أنهِ 10 مراحل",
 	"PLAY NOW": "العب الآن", "CHALLENGE": "تحدي الأصدقاء", "FIND FRIENDS": "ابحث عن أصدقاء", "REWARDS": "المكافآت", "TASKS": "المهام", "LEADERS": "المتصدرين", "FRIENDS": "الأصدقاء", "SHOP": "المتجر", "AWARDS": "الإنجازات", "MAIN": "الرئيسية", "EVENTS": "الأحداث", "PROFILE": "ملفي", "GUEST": "ضيف - سجّل الدخول", "SOON": "قريبًا", "RECORDS": "سجلاتك", "HIGH SCORE": "أعلى نتيجة", "SIGN IN": "سجّل الدخول", "NEEDS ACCOUNT": "هذه الميزة تحتاج حسابًا", "GUEST PLAY": "تابع اللعب كضيف", "CHOOSE": "اختر النمط", "GOOGLE SOON": "غوغل (قريبًا)", "EMAIL SOON": "الإيميل (قريبًا)", "FACEBOOK SOON": "فيسبوك (قريبًا)",
 	"CONTINUE": "إكمال اللعب", "SETTINGS": "الإعدادات",
 	"PREV": "السابق", "NEXT": "التالي", "MY LEVEL": "مرحلتي",
@@ -136,7 +157,7 @@ func _ready():
 	load_settings()
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("0a0e18")
+	env.background_color = Color("12154a")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
 	env.ambient_light_energy = 0.4
@@ -169,19 +190,11 @@ func _ready():
 	add_child(backdrop)
 	hud = CanvasLayer.new()
 	add_child(hud)
-	label(hud, "BLOCKVERSE", 24, 58, Color("eef3ff"))
+	label(hud, "BLOCKVERSE", 24, 58, Color("ffc531"))
 	score_label = label(hud, "", 92, 68)
-	best_label = label(hud, "", 178, 28, Color("8b95ad"))
-	var bar = ColorRect.new()
-	bar.color = Color("151b2b")
-	bar.position = Vector2(60, 1120)
-	bar.size = Vector2(600, 32)
-	hud.add_child(bar)
-	energy_fill = ColorRect.new()
-	energy_fill.color = Color("4cc9f0")
-	energy_fill.position = Vector2(64, 1124)
-	energy_fill.size = Vector2(0, 24)
-	hud.add_child(energy_fill)
+	best_label = label(hud, "", 178, 28, Color("b9c2ff"))
+	square(hud, Vector2(58, 1117), Vector2(604, 38), Color("1a1247"), 19)
+	energy_fill = square(hud, Vector2(64, 1123), Vector2(26, 26), Color("2f8cff"), 13)
 	energy_label = label(hud, "", 1119, 22)
 	for i in ABILITIES.size():
 		var icon = picture(hud, button_textures[i], Vector2(144 * i + 26, 1158), 92)
@@ -190,19 +203,20 @@ func _ready():
 		b.position.x = 144 * i
 		b.size = Vector2(144, 30)
 		buttons.append(b)
-	picture(hud, svg(button_body("#8b95ad", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
+	picture(hud, svg(button_body("#8b5cf6", "#4f2bab", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
 	menu.layer = 2
 	add_child(menu)
 	background.set_shader_parameter("speed", 1.0 if motion_on else 0.0)
 	music.stream = make_music()
 	add_child(music)
-	restart()
-	show_screen("home")
 	meta.load(META)
+	apply_theme()
+	restart()
 	show_screen("home")
 	load_font()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval(AuthJS.CODE, true)
+		JavaScriptBridge.eval("window.bv && (bv.best = %d)" % best, true)
 		var timer = Timer.new()
 		timer.autostart = true
 		timer.timeout.connect(check_account)
@@ -216,10 +230,14 @@ func show_screen(which):
 	if which == "":
 		return
 	var shade = ColorRect.new()
-	shade.color = Color(0.03, 0.05, 0.10, 0.94)
+	shade.color = Color(0.07, 0.06, 0.22, 0.95)
 	shade.size = Vector2(720, 1280)
 	menu.add_child(shade)
-	if which in ["home", "modes", "login", "goals"]:
+	if which == "tutorial":
+		shade.color.a = 0.6
+		tutorial_screen()
+		return
+	if which in ["home", "modes", "login", "goals", "shop"]:
 		var art = TextureRect.new()
 		art.texture = load("res://home.jpg")
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -242,12 +260,11 @@ func show_screen(which):
 		button("HOME", "HOME", "#9b86f0", 900, show_screen.bind("home"))
 	elif which == "goals":
 		goals_screen()
+	elif which == "shop":
+		shop_screen()
 	elif which == "login":
 		label(menu, "SIGN IN", 260, 72)
 		label(menu, "NEEDS ACCOUNT", 390, 32, Color("8b95ad"))
-		button("GOOGLE SOON", "USER", "#4a5266", 520, soon).disabled = true
-		button("EMAIL SOON", "USER", "#4a5266", 640, soon).disabled = true
-		button("FACEBOOK SOON", "USER", "#4a5266", 760, soon).disabled = true
 		paint(button("GUEST PLAY", "PLAY", "#3fc49a", 900, show_screen.bind("home")), "#1f9d72")
 	elif which == "settings":
 		label(menu, "SETTINGS", 200, 72, Color("eef3ff"))
@@ -284,15 +301,30 @@ func show_screen(which):
 		label(menu, say("LEVEL") + " " + str(level + 1) + " " + say("DONE!"), 190, 70, Color("eef3ff"))
 		picture(menu, logo_texture, Vector2(270, 320), 180)
 		label(menu, str(total_score), 540, 100)
+		if earned > 0:
+			label(menu, "+" + str(earned) + " " + say("COINS WORD"), 1040, 34, Color("ffc531"))
 		label(menu, say("TOTAL"), 670, 30, Color("8b95ad"))
 		if level + 1 < LEVEL_COUNT:
 			button("NEXT LEVEL", "PLAY", "#3fc49a", 760, start_level.bind(level + 1))
 		button("MAP", "HOME", "#9b86f0", 890, open_map)
 		fanfare(523.0, [1.0, 1.25, 1.5, 2.0, 1.5, 2.0])
 	else:
+		if OS.has_feature("web") and level < 0 and not blast_mode:
+			JavaScriptBridge.eval("window.bv && bv.score && bv.score(%d)" % best, true)
 		var title = "GAME OVER"
 		if level >= 0:
 			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
+		if level < 0:
+			var gain = int((logic.score - paid) / 50)
+			if gain > 0:
+				paid += gain * 50
+				add_coins(gain)
+			label(menu, "+" + str(paid / 50) + " " + say("COINS WORD"), 725, 30, Color("ffc531"))
+		if not revived:
+			var again = button("", "COIN", "#ffc531", 1060, revive)
+			again.text = say("REVIVE") + "  " + str(REVIVE_COST) + " / " + str(coins())
+			again.disabled = coins() < REVIVE_COST
+			paint(again, "#c9780a")
 		label(menu, title, 180, 72, Color("eef3ff"))
 		picture(menu, logo_texture, Vector2(270, 300), 180)
 		label(menu, str(logic.score), 520, 120)
@@ -306,6 +338,134 @@ func show_screen(which):
 			button("MAP", "HOME", "#9b86f0", 920, open_map)
 		fanfare(330.0, [1.5, 1.25, 1.0, 0.75])
 
+func square(parent, pos, size, color, radius = 12):
+	var p = Panel.new()
+	var look = StyleBoxFlat.new()
+	look.bg_color = color
+	look.set_corner_radius_all(radius)
+	p.add_theme_stylebox_override("panel", look)
+	p.position = pos
+	p.size = size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	return p
+
+func coins():
+	return meta.get_value("m", "coins", 0)
+
+func add_coins(amount):
+	meta.set_value("m", "coins", coins() + amount)
+	meta.save(META)
+
+func apply_theme():
+	var id = meta.get_value("shop", "theme", "classic")
+	colors = []
+	for theme in THEMES:
+		if theme.id == id or colors.is_empty():
+			colors = theme.colors.map(func(hex): return Color(hex))
+
+# Buys the theme if needed, then wears it
+func pick_theme(theme):
+	var owned = meta.get_value("shop", "owned", ["classic"])
+	if not theme.id in owned:
+		if coins() < theme.price:
+			return
+		add_coins(-theme.price)
+		owned.append(theme.id)
+		meta.set_value("shop", "owned", owned)
+		fanfare(523.0, [1.0, 1.25, 1.5, 2.0])
+	meta.set_value("shop", "theme", theme.id)
+	meta.save(META)
+	apply_theme()
+	refresh()
+	show_screen("shop")
+
+func shop_screen():
+	label(menu, "SHOP", 60, 64, Color("ffc531"))
+	picture(menu, glyph_textures["COIN"], Vector2(270, 158), 56)
+	var amount = label(menu, str(coins()), 160, 40, Color("ffc531"))
+	amount.position.x = 30
+	var owned = meta.get_value("shop", "owned", ["classic"])
+	var current = meta.get_value("shop", "theme", "classic")
+	for i in THEMES.size():
+		var theme = THEMES[i]
+		var top = 250 + 205 * i
+		square(menu, Vector2(40, top), Vector2(640, 185), Color("232170"), 28)
+		var title = label(menu, theme.name, top + 10, 30)
+		title.position.x = 40
+		title.size.x = 640
+		for k in 5:
+			square(menu, Vector2(70 + 66 * k, top + 85), Vector2(56, 56), Color(theme.colors[k]), 14)
+		var mine = theme.id in owned
+		var text = say("IN USE") if theme.id == current else (say("USE") if mine else str(theme.price))
+		var b = tile("", "COIN", Rect2(440, top + 75, 215, 86), "#ffc531" if not mine else "#2ed9a3", pick_theme.bind(theme), 26, false, "#c9780a" if not mine else "#1f9d72")
+		b.text = text
+		if mine:
+			b.icon = null
+		b.disabled = theme.id == current or (not mine and coins() < theme.price)
+	tile("HOME", "HOME", Rect2(200, 1130, 320, 90), "#8b5cf6", show_screen.bind("home"), 30, false)
+
+# Spend coins to carry on a lost game, once per game
+func revive():
+	if revived or coins() < REVIVE_COST:
+		return
+	add_coins(-REVIVE_COST)
+	revived = true
+	over = false
+	logic.energy = 100
+	if level >= 0:
+		moves = maxi(moves, 0) + 5
+	show_screen("")
+	save_game()
+	refresh()
+
+func maybe_tutorial():
+	if not meta.get_value("m", "tutorial", false):
+		tutorial_step = 0
+		show_screen("tutorial")
+
+func next_tutorial():
+	tutorial_step += 1
+	if tutorial_step < 3:
+		show_screen("tutorial")
+		return
+	meta.set_value("m", "tutorial", true)
+	meta.save(META)
+	show_screen("")
+
+# Three short pictures shown before the very first game
+func tutorial_screen():
+	square(menu, Vector2(40, 300), Vector2(640, 660), Color("232170"), 36)
+	var texts = ["DRAG HINT", "CLEAR HINT", "POWER HINT"]
+	label(menu, texts[tutorial_step], 360, 36, Color("ffc531"))
+	if tutorial_step == 0:
+		for x in 5:
+			square(menu, Vector2(160 + 82 * x, 490), Vector2(74, 74), Color("1a1247"))
+		var piece = Control.new()
+		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(piece)
+		for x in 3:
+			square(piece, Vector2(242 + 82 * x, 660), Vector2(74, 74), colors[3])
+		var t = piece.create_tween().set_loops()
+		t.tween_property(piece, "position:y", -170.0, 0.9).set_trans(Tween.TRANS_SINE)
+		t.tween_interval(0.5)
+		t.tween_property(piece, "position:y", 0.0, 0.01)
+		t.tween_interval(0.4)
+	elif tutorial_step == 1:
+		for x in 8:
+			square(menu, Vector2(78 + 72 * x, 560), Vector2(64, 64), Color("1a1247"))
+			var cube_face = square(menu, Vector2(78 + 72 * x, 560), Vector2(64, 64), colors[x % 5])
+			var t = cube_face.create_tween().set_loops()
+			t.tween_interval(0.08 * x)
+			t.tween_property(cube_face, "modulate:a", 0.0, 0.25)
+			t.tween_interval(1.2 - 0.08 * x)
+			t.tween_property(cube_face, "modulate:a", 1.0, 0.01)
+	else:
+		for i in ABILITIES.size():
+			picture(menu, button_textures[i], Vector2(80 + 115 * i, 540), 105)
+	var b = button("GOT IT" if tutorial_step == 2 else "NEXT", "PLAY", "#2ed9a3", 820, next_tutorial)
+	paint(b, "#1f9d72")
+
 func button(value, glyph, color, y, action):
 	var b = Button.new()
 	b.text = say(value)
@@ -316,8 +476,12 @@ func button(value, glyph, color, y, action):
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 34)
 	b.add_theme_constant_override("h_separation", 20)
-	apply_style(b, Color("232a66"), Color(color))
+	apply_style(b, Color("2b2a86"), Color(color))
+	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_color_override("font_outline_color", Color("1a1247"))
 	menu.add_child(b)
+	b.button_down.connect(bounce.bind(b, 0.94))
+	b.button_up.connect(bounce.bind(b, 1.0))
 	b.pressed.connect(action)
 	return b
 
@@ -332,19 +496,15 @@ func svg(body, zoom):
 	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">' + body + '</svg>', zoom)
 	return ImageTexture.create_from_image(image)
 
-func button_body(color, glyph):
-	return '<rect x="6" y="6" width="116" height="116" rx="30" fill="#151d30" stroke="' + color + '" stroke-width="5"/><g transform="translate(19 19) scale(0.7)">' + glyph + '</g>'
+func button_body(color, lip, glyph):
+	return '<rect x="4" y="4" width="120" height="120" rx="32" fill="%s" stroke="#1a1247" stroke-width="6"/><rect x="10" y="10" width="108" height="98" rx="26" fill="%s"/><rect x="24" y="16" width="80" height="12" rx="6" fill="#fff" opacity="0.28"/><g transform="translate(18 16) scale(0.72)">%s</g>' % [lip, color, glyph]
 
 func make_textures():
 	logo_texture = svg(LOGO, 2.0)
 	for key in GLYPHS:
-		var art = GLYPHS[key]
-		if TINTS.has(key):
-			var tint = Color(TINTS[key])
-			art = '<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [tint.lightened(0.35).to_html(false), tint.darkened(0.15).to_html(false)] + art.replace('fill="#fff"', 'fill="url(#t)" stroke="#0b0f2e" stroke-width="5"')
-		glyph_textures[key] = svg(art, 0.5)
+		glyph_textures[key] = svg(GLYPHS[key], 0.5)
 	for i in ABILITIES.size():
-		button_textures.append(svg(button_body(BUTTON_COLORS[i], GLYPHS[ABILITIES[i].name]), 1.0))
+		button_textures.append(svg(button_body(BUTTON_COLORS[i][0], BUTTON_COLORS[i][1], GLYPHS[ABILITIES[i].name]), 1.0))
 
 func picture(parent, texture, pos, s):
 	var t = TextureRect.new()
@@ -419,14 +579,22 @@ func play_endless(blast):
 	if level >= 0 or over or blast != blast_mode:
 		level = -1
 		blast_mode = blast
+		if FileAccess.file_exists(save_path()):
+			continue_game(save_path())
+			return
 		restart()
+	elif logic.score == 0 and FileAccess.file_exists(save_path()):
+		continue_game(save_path())
+		return
 	show_screen("")
+	maybe_tutorial()
 
 func start_level(i):
 	level = i
 	blast_mode = false
 	restart()
 	show_screen("")
+	maybe_tutorial()
 
 # Every level is built from its number, so all players get the same 10000 levels
 func make_level(i):
@@ -438,35 +606,36 @@ func make_level(i):
 	var boss = 1 if i % 10 == 9 else 0
 	var extra = rng.randi_range(0, 3) + 4 * boss
 	if kind == 0:
-		var lines = 4 + mini(i, 4) + int(20 * d) + extra
-		return {"moves": int(lines * (3.6 - 0.8 * d)) + 8, "lines": lines}
+		var lines = 4 + mini(i, 4) + int(14 * d) + extra
+		return {"moves": int(lines * (3.8 - 0.4 * d)) + 8, "lines": lines}
 	if kind == 1:
-		var score = 150 + int(1100 * d) + 25 * extra
-		return {"moves": int(score / (6.0 + 2.0 * d)) + 8, "score": score}
-	var count = 4 + int(20 * d) + extra
+		var score = 150 + int(750 * d) + 25 * extra
+		return {"moves": int(score / (6.0 + 0.8 * d)) + 9, "score": score}
+	var count = 4 + int(4 * d) + extra
 	var cells = []
 	for k in 64:
 		cells.append(Vector2i(k % 8, int(k / 8)))
-	# Pick the cells, never more than 6 in one row or column
+	# Pick the cells, never more than 3 in one row or column
 	var chosen = []
 	var rows = [0, 0, 0, 0, 0, 0, 0, 0]
 	var cols = [0, 0, 0, 0, 0, 0, 0, 0]
 	while chosen.size() < count and not cells.is_empty():
 		var c = cells.pop_at(rng.randi_range(0, cells.size() - 1))
-		if rows[c.y] < 6 and cols[c.x] < 6:
+		if rows[c.y] < 3 and cols[c.x] < 3:
 			rows[c.y] += 1
 			cols[c.x] += 1
 			chosen.append(c)
-	var out = {"moves": 24 + count * 2 + 6 * boss}
+	var out = {"moves": 26 + int(count * 3.4) + 6 * boss}
 	if kind == 2:
 		out["ice"] = chosen
+		out["moves"] += 10
 	elif kind == 3:
 		out["crystals"] = chosen
 	else:
 		var half = int(chosen.size() / 2)
 		out["ice"] = chosen.slice(0, half)
 		out["crystals"] = chosen.slice(half)
-		out["moves"] += 6
+		out["moves"] += 18
 	return out
 
 func open_map():
@@ -488,20 +657,31 @@ func page_button(value, x, y, step):
 func current_best():
 	return best_blast if blast_mode else best
 
+# Each mode keeps its own game in progress
+func save_path():
+	if level >= 0:
+		return "user://game_level.save"
+	return "user://game_blast.save" if blast_mode else "user://game.save"
+
+func last_path():
+	return meta.get_value("m", "last", "user://game.save")
+
 # The game in progress is written after every move
 func save_game():
 	if over or (level >= 0 and goal_met()):
-		DirAccess.remove_absolute(GAME)
+		DirAccess.remove_absolute(save_path())
 		return
 	var state = {}
 	for key in LOGIC_FIELDS:
 		state[key] = logic.get(key)
-	var f = FileAccess.open(GAME, FileAccess.WRITE)
+	meta.set_value("m", "last", save_path())
+	meta.save(META)
+	var f = FileAccess.open(save_path(), FileAccess.WRITE)
 	if f != null:
-		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "logic": state})
+		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "revived": revived, "paid": paid, "logic": state})
 
-func continue_game():
-	var f = FileAccess.open(GAME, FileAccess.READ)
+func continue_game(path = ""):
+	var f = FileAccess.open(last_path() if path == "" else path, FileAccess.READ)
 	if f == null:
 		return
 	var d = f.get_var()
@@ -515,8 +695,11 @@ func continue_game():
 	pieces = d.pieces
 	moves = d.moves
 	start_best = d.start_best
+	revived = d.get("revived", false)
+	paid = d.get("paid", 0)
 	show_screen("")
 	refresh()
+	maybe_tutorial()
 
 func paint(b, color):
 	apply_style(b, Color(color), Color(color).lightened(0.35))
@@ -555,9 +738,10 @@ func home_screen():
 	var me = tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", open_account, 19, false)
 	if account != "":
 		me.text = account.left(16)
-	var coins = tile("", "STAR", Rect2(296, 22, 140, 58), "#d9a441", show_screen.bind("goals"), 20, false)
-	coins.text = str(meta.get_value("m", "coins", 0))
-	tile("SOON", "STAR", Rect2(448, 22, 140, 58), "#4cc9f0", soon, 18, false)
+	var purse = tile("", "COIN", Rect2(296, 18, 160, 66), "#ffc531", show_screen.bind("shop"), 22, false)
+	purse.text = str(coins())
+	if SHOW_SOON:
+		tile("SOON", "STAR", Rect2(448, 22, 140, 58), "#4cc9f0", soon, 18, false)
 	tile("", "GEAR", Rect2(624, 16, 82, 70), "#7c5cc9", show_screen.bind("settings"), 18, false)
 	tile("REWARDS", "GIFT", Rect2(14, 130, 116, 104), "#e0607e", show_screen.bind("goals"))
 	tile("TASKS", "CALENDAR", Rect2(14, 248, 116, 104), "#4cc9f0", show_screen.bind("goals"))
@@ -582,14 +766,19 @@ func home_screen():
 			var value_label = label(card, rows[i][1], top + 28, 28, Color("f2d28a"))
 			value_label.size.x = 160
 	tile("PLAY NOW", "PLAY", Rect2(140, 880, 440, 110), "#ffe45c", show_screen.bind("modes"), 40, false, "#e8920c")
-	var saved = FileAccess.file_exists(GAME)
+	var saved = FileAccess.file_exists(last_path())
 	var resume = tile("CONTINUE", "AGAIN", Rect2(190, 1004, 340, 76), "#3fc49a" if saved else "#4a5266", continue_game, 26, false)
 	resume.disabled = not saved
-	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", soon, 24, false, "#5a2fb0")
-	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
-	var nav = [["SHOP", "SHOP", soon], ["AWARDS", "TROPHY", show_screen.bind("goals")], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", open_account]]
+	if SHOW_SOON:
+		tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", soon, 24, false, "#5a2fb0")
+	tile("FIND FRIENDS", "FRIENDS", Rect2(366 if SHOW_SOON else 190, 1096, 340, 76), "#6cc4ff", open_account.bind("search"), 24, false, "#1d55b8")
+	var nav = [["SHOP", "SHOP", show_screen.bind("shop")], ["AWARDS", "TROPHY", show_screen.bind("goals")], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", open_account]]
+	if not SHOW_SOON:
+		nav = [nav[0], nav[1], nav[2], nav[4]]
+	var width = 720 / nav.size()
 	for i in nav.size():
-		tile(nav[i][0], nav[i][1], Rect2(144 * i + 2, 1186, 140, 92), "#ffe45c" if i == 2 else "#3a4280", nav[i][2], 18, true, "#c9780a" if i == 2 else "#141a3af0")
+		var main = nav[i][0] == "MAIN"
+		tile(nav[i][0], nav[i][1], Rect2(width * i + 2, 1186, width - 4, 92), "#ffe45c" if main else "#3a4280", nav[i][2], 18, true, "#c9780a" if main else "#141a3af0")
 
 func open_account(view = "me"):
 	if OS.has_feature("web"):
@@ -624,23 +813,32 @@ func load_font():
 		show_screen(screen))
 	request.request("https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tajawal/Tajawal-ExtraBold.ttf")
 
-# A rounded button face with a lit top and a darker lip
-func gloss(color, edge):
-	var key = color.to_html() + edge.to_html()
+# A chunky game button: dark lip below, lit face above
+func gloss(color, edge, down = false):
+	var key = color.to_html() + edge.to_html() + str(down)
 	if not gloss_cache.has(key):
-		var body = '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [color.lightened(0.22).to_html(false), color.darkened(0.22).to_html(false)]
-		body += '<rect x="3" y="3" width="122" height="122" rx="36" fill="url(#g)" fill-opacity="%s" stroke="#%s" stroke-width="5"/>' % [color.a, edge.to_html(false)]
-		body += '<rect x="22" y="10" width="84" height="14" rx="7" fill="#fff" fill-opacity="0.18"/>'
+		var top = 13 if down else 4
+		var body = '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [color.lightened(0.22).to_html(false), color.darkened(0.12).to_html(false)]
+		body += '<rect x="3" y="%d" width="122" height="%d" rx="34" fill="#%s" stroke="#1a1247" stroke-width="5"/>' % [top - 1, 126 - top, edge.darkened(0.45).to_html(false)]
+		body += '<rect x="6" y="%d" width="116" height="106" rx="31" fill="url(#g)" stroke="#%s" stroke-width="4"/>' % [top + 2, edge.to_html(false)]
+		body += '<rect x="24" y="%d" width="80" height="11" rx="5" fill="#fff" fill-opacity="0.24"/>' % [top + 8]
 		var box_style = StyleBoxTexture.new()
 		box_style.texture = svg(body, 0.5)
 		box_style.set_texture_margin_all(22)
 		box_style.set_content_margin_all(6)
+		box_style.content_margin_bottom = 4 if down else 13
 		gloss_cache[key] = box_style
 	return gloss_cache[key]
 
 func apply_style(b, color, edge):
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		b.add_theme_stylebox_override(state, gloss(color, edge))
+		b.add_theme_stylebox_override(state, gloss(color, edge, state == "pressed"))
+
+func bounce(b, to):
+	b.pivot_offset = b.size / 2.0
+	b.create_tween().tween_property(b, "scale", Vector2.ONE * to, 0.09).set_trans(Tween.TRANS_BACK)
+	if to < 1.0:
+		tone(620.0, 0.05, 1.5)
 
 func count_move(lines):
 	var today = Time.get_date_string_from_system()
@@ -665,21 +863,23 @@ func goals_screen():
 	var today = Time.get_date_string_from_system()
 	var fresh = meta.get_value("m", "day", "") == today
 	var rows = [
-		["gift", "مكافأة اليوم", 1, 1, 100, true],
-		["pieces", "ضع 30 قطعة اليوم", meta.get_value("m", "pieces", 0) if fresh else 0, 30, 150, true],
-		["lines", "امسح 10 صفوف اليوم", meta.get_value("m", "lines", 0) if fresh else 0, 10, 150, true],
-		["total", "امسح 100 صف", meta.get_value("m", "total", 0), 100, 500, false],
-		["score", "حقق 1000 نقطة", best, 1000, 300, false],
-		["level", "أنهِ 10 مراحل", unlocked, 10, 500, false]]
-	label(menu, "المهام والإنجازات", 80, 48)
-	label(menu, "رصيدك: " + str(meta.get_value("m", "coins", 0)), 170, 30, Color("f2d28a"))
+		["gift", "DAILY GIFT", 1, 1, 100, true],
+		["pieces", "PLACE 30", meta.get_value("m", "pieces", 0) if fresh else 0, 30, 150, true],
+		["lines", "CLEAR 10", meta.get_value("m", "lines", 0) if fresh else 0, 10, 150, true],
+		["total", "CLEAR 100", meta.get_value("m", "total", 0), 100, 500, false],
+		["score", "SCORE 1000", best, 1000, 300, false],
+		["level", "FINISH 10", unlocked, 10, 500, false]]
+	label(menu, "GOALS", 80, 48)
+	label(menu, say("COINS") + ": " + str(meta.get_value("m", "coins", 0)), 170, 30, Color("f2d28a"))
 	for i in rows.size():
 		var r = rows[i]
 		var taken = meta.get_value("claimed", r[0], "")
 		var done = taken == today if r[5] else taken != ""
-		var text = r[1] + "  " + str(mini(r[2], r[3])) + "/" + str(r[3]) + "  +" + str(r[4])
+		var english = {"DAILY GIFT": "Daily gift", "PLACE 30": "Place 30 pieces today", "CLEAR 10": "Clear 10 lines today", "CLEAR 100": "Clear 100 lines", "SCORE 1000": "Score 1000 points", "FINISH 10": "Finish 10 levels"}
+		var title = say(r[1]) if arabic else english[r[1]]
+		var text = title + "  " + str(mini(r[2], r[3])) + "/" + str(r[3]) + "  +" + str(r[4])
 		var b = tile("", "TROPHY", Rect2(30, 240 + 130 * i, 660, 108), "#ffd83d", claim.bind(r[0], r[4]), 28, false)
-		b.text = r[1] + "  ✓" if done else text
+		b.text = title + "  ✓" if done else text
 		b.disabled = done or r[2] < r[3]
 		if b.disabled:
 			apply_style(b, Color("1b2048"), Color("3a4280"))
@@ -711,6 +911,8 @@ func unlock_next():
 		return
 	unlocked = level + 1
 	total_score += logic.score
+	earned = 50 if level % 10 == 9 else 20
+	add_coins(earned)
 	var cfg = ConfigFile.new()
 	cfg.load(SETTINGS)
 	cfg.set_value("adventure", "unlocked", unlocked)
@@ -718,6 +920,7 @@ func unlock_next():
 	cfg.save(SETTINGS)
 
 func new_game():
+	DirAccess.remove_absolute(save_path())
 	restart()
 	show_screen("")
 
@@ -817,7 +1020,7 @@ func use_ability():
 		if removed.is_empty():
 			return
 		for cell in removed:
-			burst(cell, COLORS[removed[cell]])
+			burst(cell, colors[removed[cell]])
 		if mode == LIGHTNING:
 			tone(1800.0, 0.35, 0.15, 0.0, 0.3)
 		else:
@@ -880,7 +1083,7 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 	for cell in filled:
 		if logic.grid[cell.y][cell.x] == -1:
 			count += 1
-			burst(cell, COLORS[filled[cell]])
+			burst(cell, colors[filled[cell]])
 	if logic.last_blasts > 0:
 		tone(160.0, 0.6, 0.3, 0.0, 0.8)
 	if cleared:
@@ -906,8 +1109,10 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 			best = logic.score
 			FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 
+const ENGLISH = {"THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
+
 func say(text):
-	return ARABIC.get(text, text) if arabic else text
+	return ARABIC.get(text, text) if arabic else ENGLISH.get(text, text)
 
 func use_font(control):
 	if font != null:
@@ -923,13 +1128,16 @@ func label(parent, value, y, size, color = Color.WHITE):
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_outline_color", Color("0a0e18"))
+	l.add_theme_color_override("font_outline_color", Color("1a1247"))
 	parent.add_child(l)
 	return l
 
 func restart():
 	logic.reset()
 	start_best = current_best()
+	revived = false
+	paid = 0
+	earned = 0
 	if level >= 0:
 		current_level = make_level(level)
 		logic.load_level(current_level)
@@ -960,10 +1168,10 @@ func block(parent, pos, size, color):
 	parent.add_child(node)
 	return node
 
-func cube(pos, s, color):
+func cube(pos, s, color, parent = null):
 	var holder = Node3D.new()
 	holder.position = pos
-	stage.add_child(holder)
+	(stage if parent == null else parent).add_child(holder)
 	block(holder, Vector3(0, 0.25, 0) * s, Vector3(0.92, 0.5, 0.92) * s, color)
 	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.18))
 	return holder
@@ -986,15 +1194,29 @@ func target_cell(shape_id):
 	var p = drag_corner(shape_id)
 	return Vector2i(Vector2(p.x, p.z).round())
 
+# Follows the finger; the landing shadow is rebuilt only when the cell changes
+func move_drag():
+	var p = pieces[drag]
+	drag_node.position = drag_corner(p.shape)
+	var at = target_cell(p.shape)
+	if at == ghost_cell:
+		return
+	ghost_cell = at
+	for n in ghost_node.get_children():
+		n.queue_free()
+	if logic.can_place(p.shape, at):
+		for c in logic.cells(p.shape):
+			block(ghost_node, Vector3(at.x + c.x + 0.5, 0.03, at.y + c.y + 0.5), Vector3(0.9, 0.06, 0.9), colors[p.color].lightened(0.5))
+
 func refresh():
 	for n in stage.get_children():
 		n.queue_free()
-	block(stage, Vector3(4, -0.2, 4), Vector3(8.24, 0.2, 8.24), Color("0a0e18"))
+	block(stage, Vector3(4, -0.2, 4), Vector3(8.24, 0.2, 8.24), Color("1a1247"))
 	for y in logic.SIZE:
 		for x in logic.SIZE:
-			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("2b2f55"))
+			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("33307a"))
 			if logic.grid[y][x] != -1:
-				var holder = cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, COLORS[logic.grid[y][x]])
+				var holder = cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, colors[logic.grid[y][x]])
 				if logic.bombs.has(Vector2i(x, y)):
 					mark_bomb(holder, 1.0)
 				if logic.ice.has(Vector2i(x, y)):
@@ -1011,22 +1233,24 @@ func refresh():
 		var list = logic.cells(p.shape)
 		for k in list.size():
 			var c = list[k]
-			var holder = cube(start + Vector3(c.x + 0.5, 0, c.y + 0.5) * 0.5, 0.5, COLORS[p.color])
+			var holder = cube(start + Vector3(c.x + 0.5, 0, c.y + 0.5) * 0.5, 0.5, colors[p.color])
 			if p.get("bomb", -1) == k:
 				mark_bomb(holder, 0.5)
+	drag_node = null
 	if drag >= 0:
 		var p = pieces[drag]
-		var at = target_cell(p.shape)
-		var ok = logic.can_place(p.shape, at)
-		var corner = drag_corner(p.shape)
+		ghost_node = Node3D.new()
+		stage.add_child(ghost_node)
+		ghost_cell = Vector2i(-99, -99)
+		drag_node = Node3D.new()
+		stage.add_child(drag_node)
 		var list = logic.cells(p.shape)
 		for k in list.size():
 			var c = list[k]
-			if ok:
-				block(stage, Vector3(at.x + c.x + 0.5, 0.03, at.y + c.y + 0.5), Vector3(0.9, 0.06, 0.9), COLORS[p.color].lightened(0.5))
-			var holder = cube(corner + Vector3(c.x + 0.5, 1.0, c.y + 0.5), 1.0, COLORS[p.color])
+			var holder = cube(Vector3(c.x + 0.5, 1.0, c.y + 0.5), 1.0, colors[p.color], drag_node)
 			if p.get("bomb", -1) == k:
 				mark_bomb(holder, 1.0)
+		move_drag()
 	var shown = logic.score
 	if level >= 0:
 		shown = total_score + (logic.score if level >= unlocked else 0)
@@ -1035,7 +1259,8 @@ func refresh():
 	if level >= 0:
 		best_label.text = say("LEVEL") + " " + str(level + 1) + " | " + say("MOVES") + " " + str(moves) + " | " + goal_text()
 	energy_label.text = say("PRISM ENERGY") + " " + str(logic.energy) + "/100"
-	energy_fill.size.x = 592.0 * logic.energy / 100.0
+	energy_fill.visible = logic.energy > 0
+	energy_fill.size.x = maxf(26.0, 592.0 * logic.energy / 100.0)
 	if not over and not any_piece_fits():
 		energy_label.text = say("NO MOVES - USE A POWER")
 	for i in ABILITIES.size():
@@ -1079,7 +1304,7 @@ func _input(event):
 		refresh()
 	elif event is InputEventMouseMotion and drag >= 0:
 		pointer = event.position
-		refresh()
+		move_drag()
 
 func drop():
 	var slot = drag

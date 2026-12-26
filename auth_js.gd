@@ -53,6 +53,6 @@ function draw(){
 }
 function load(n,next){add('script',{src:'https://www.gstatic.com/firebasejs/10.12.2/firebase-'+n+'-compat.js',onload:next})}
 load('app',function(){load('auth',function(){firebase.initializeApp(cfg);auth=firebase.auth();auth.onAuthStateChanged(function(u){user=u;if(u)sync().catch(function(){});draw()})})});
-window.bv={best:0,open:function(v){view=v||'me';draw();box.style.display='block'},name:function(){return user?(user.displayName||user.email||''):''}};
+window.bv={best:0,score:function(n){this.best=n;if(user)sync().catch(function(){})},open:function(v){view=v||'me';draw();box.style.display='block'},name:function(){return user?(user.displayName||user.email||''):''}};
 })();
 """
