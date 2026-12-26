@@ -72,7 +72,7 @@ func check_over():
 			over = false
 
 func use_ability():
-	var p = to_world(pointer)
+	var p = to_world(pointer, 0.6)
 	var a = ABILITIES[mode]
 	var removed = logic.blast(Vector2i(floori(p.x), floori(p.z)), a.radius, a.cost)
 	if removed.is_empty():
@@ -129,9 +129,9 @@ func cube(pos, s, color):
 	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.25))
 	return holder
 
-# Screen point to a point on the board plane
-func to_world(screen):
-	return Plane(Vector3.UP, 0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+# Screen point to a point on a horizontal plane (0 = board, 0.6 = top of a cube)
+func to_world(screen, height = 0.0):
+	return Plane(Vector3.UP, height).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
 
 func extent(shape_id):
 	var e = Vector2.ZERO
@@ -206,7 +206,8 @@ func _input(event):
 		refresh()
 
 func drop():
-	var p = pieces[drag]
+	var slot = drag
+	var p = pieces[slot]
 	var at = target_cell(p.shape)
 	drag = -1
 	if not logic.can_place(p.shape, at):
@@ -225,7 +226,7 @@ func drop():
 			cleared = true
 			burst(cell, COLORS[filled[cell]])
 	beep(880 if cleared else 330, 0.25 if cleared else 0.08)
-	pieces[pieces.find(p)] = null
+	pieces[slot] = null
 	if pieces.count(null) == 3:
 		pieces = logic.new_pieces()
 	if logic.score > best:
