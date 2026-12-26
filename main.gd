@@ -82,6 +82,11 @@ var music_on = true
 var motion_on = true
 var music = AudioStreamPlayer.new()
 var menu = CanvasLayer.new()
+var meta = ConfigFile.new()
+var gloss_cache = {}
+var account = ""
+const META = "user://meta.cfg"
+const TINTS = {"GIFT": "#ff5c7a", "CALENDAR": "#5ad8ff", "TROPHY": "#ffcc33", "FRIENDS": "#c3a6ff", "USER": "#8fd0ff", "SWORDS": "#e8ecff", "SHOP": "#ff9a5c", "STAR": "#ffd83d", "GEAR": "#cfd6ff", "HOME": "#ffb057"}
 var screen = ""
 var start_best = 0
 var level = -1
@@ -192,6 +197,15 @@ func _ready():
 	add_child(music)
 	restart()
 	show_screen("home")
+	meta.load(META)
+	show_screen("home")
+	load_font()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://auth.js"), true)
+		var timer = Timer.new()
+		timer.autostart = true
+		timer.timeout.connect(check_account)
+		add_child(timer)
 
 # Full-screen menus: "home", "pause", "over"; "" goes back to the board
 func show_screen(which):
@@ -204,7 +218,7 @@ func show_screen(which):
 	shade.color = Color(0.03, 0.05, 0.10, 0.94)
 	shade.size = Vector2(720, 1280)
 	menu.add_child(shade)
-	if which in ["home", "modes", "login"]:
+	if which in ["home", "modes", "login", "goals"]:
 		var art = TextureRect.new()
 		art.texture = load("res://home.jpg")
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -225,6 +239,8 @@ func show_screen(which):
 		paint(button("BLAST", "BOMB", "#e0607e", 580, play_blast), "#c93a62")
 		paint(button("ADVENTURE", "HOME", "#9b86f0", 710, open_map), "#6d45c9")
 		button("HOME", "HOME", "#9b86f0", 900, show_screen.bind("home"))
+	elif which == "goals":
+		goals_screen()
 	elif which == "login":
 		label(menu, "SIGN IN", 260, 72)
 		label(menu, "NEEDS ACCOUNT", 390, 32, Color("8b95ad"))
@@ -299,13 +315,7 @@ func button(value, glyph, color, y, action):
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 34)
 	b.add_theme_constant_override("h_separation", 20)
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color("151d30")
-	style.set_corner_radius_all(18)
-	style.set_border_width_all(3)
-	style.border_color = Color(color)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(state, style)
+	apply_style(b, Color("232a66"), Color(color))
 	menu.add_child(b)
 	b.pressed.connect(action)
 	return b
@@ -327,7 +337,11 @@ func button_body(color, glyph):
 func make_textures():
 	logo_texture = svg(LOGO, 2.0)
 	for key in GLYPHS:
-		glyph_textures[key] = svg(GLYPHS[key], 0.4)
+		var art = GLYPHS[key]
+		if TINTS.has(key):
+			var tint = Color(TINTS[key])
+			art = '<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [tint.lightened(0.35).to_html(false), tint.darkened(0.15).to_html(false)] + art.replace('fill="#fff"', 'fill="url(#t)" stroke="#0b0f2e" stroke-width="5"')
+		glyph_textures[key] = svg(art, 0.5)
 	for i in ABILITIES.size():
 		button_textures.append(svg(button_body(BUTTON_COLORS[i], GLYPHS[ABILITIES[i].name]), 1.0))
 
@@ -504,23 +518,11 @@ func continue_game():
 	refresh()
 
 func paint(b, color):
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(color)
-	style.set_corner_radius_all(30)
-	style.border_width_bottom = 8
-	style.border_color = Color(color).darkened(0.35)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(state, style)
+	apply_style(b, Color(color), Color(color).lightened(0.35))
 
-func tile(value, glyph, rect, edge, action, font_size = 20, stacked = true, fill = "#d9141a3a"):
+func tile(value, glyph, rect, edge, action, font_size = 20, stacked = true, fill = "#141a3ad9"):
 	var b = button(value, glyph, edge, rect.position.y, action)
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color.from_string(fill, Color.BLACK)
-	style.set_corner_radius_all(16)
-	style.set_border_width_all(2)
-	style.border_color = Color(edge)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(state, style)
+	apply_style(b, Color.from_string(fill, Color.BLACK), Color(edge))
 	b.add_theme_font_size_override("font_size", font_size)
 	b.add_theme_constant_override("h_separation", 10)
 	b.add_theme_constant_override("icon_max_width", 40 if stacked else 46)
@@ -548,13 +550,16 @@ func home_screen():
 	logo.size = Vector2(360, 240)
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(logo)
-	var login = show_screen.bind("login")
-	tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", login, 19, false)
-	tile("SOON", "STAR", Rect2(296, 22, 140, 58), "#d9a441", soon, 18, false)
+	var login = open_account if account == "" else soon
+	var me = tile("GUEST", "USER", Rect2(14, 16, 270, 70), "#7c5cc9", open_account, 19, false)
+	if account != "":
+		me.text = account.left(16)
+	var coins = tile("", "STAR", Rect2(296, 22, 140, 58), "#d9a441", show_screen.bind("goals"), 20, false)
+	coins.text = str(meta.get_value("m", "coins", 0))
 	tile("SOON", "STAR", Rect2(448, 22, 140, 58), "#4cc9f0", soon, 18, false)
 	tile("", "GEAR", Rect2(624, 16, 82, 70), "#7c5cc9", show_screen.bind("settings"), 18, false)
-	tile("REWARDS", "GIFT", Rect2(14, 130, 116, 104), "#e0607e", soon)
-	tile("TASKS", "CALENDAR", Rect2(14, 248, 116, 104), "#4cc9f0", soon)
+	tile("REWARDS", "GIFT", Rect2(14, 130, 116, 104), "#e0607e", show_screen.bind("goals"))
+	tile("TASKS", "CALENDAR", Rect2(14, 248, 116, 104), "#4cc9f0", show_screen.bind("goals"))
 	tile("LEADERS", "TROPHY", Rect2(590, 130, 116, 104), "#d9a441", login)
 	tile("FRIENDS", "FRIENDS", Rect2(590, 248, 116, 104), "#9b86f0", login)
 	var card = Panel.new()
@@ -581,9 +586,101 @@ func home_screen():
 	resume.disabled = not saved
 	tile("CHALLENGE", "SWORDS", Rect2(14, 1096, 340, 76), "#b18cff", login, 24, false, "#5a2fb0")
 	tile("FIND FRIENDS", "FRIENDS", Rect2(366, 1096, 340, 76), "#6cc4ff", login, 24, false, "#1d55b8")
-	var nav = [["SHOP", "SHOP", soon], ["AWARDS", "TROPHY", soon], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", login]]
+	var nav = [["SHOP", "SHOP", soon], ["AWARDS", "TROPHY", show_screen.bind("goals")], ["MAIN", "HOME", show_screen.bind("home")], ["EVENTS", "STAR", soon], ["PROFILE", "USER", open_account]]
 	for i in nav.size():
-		tile(nav[i][0], nav[i][1], Rect2(144 * i + 2, 1186, 140, 92), "#ffe45c" if i == 2 else "#3a4280", nav[i][2], 18, true, "#c9780a" if i == 2 else "#f0141a3a")
+		tile(nav[i][0], nav[i][1], Rect2(144 * i + 2, 1186, 140, 92), "#ffe45c" if i == 2 else "#3a4280", nav[i][2], 18, true, "#c9780a" if i == 2 else "#141a3af0")
+
+func open_account():
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.bv && bv.open()", true)
+	else:
+		show_screen("login")
+
+func check_account():
+	var value = JavaScriptBridge.eval("window.bv ? bv.name() : ''", true)
+	if value is String and value != account:
+		account = value
+		if screen == "home":
+			show_screen("home")
+
+# Tajawal is downloaded once per visit; font.ttf stays as the fallback
+func load_font():
+	var request = HTTPRequest.new()
+	add_child(request)
+	request.request_completed.connect(func(result, code, _headers, body):
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			return
+		var file = FontFile.new()
+		file.data = body
+		if font != null:
+			file.fallbacks = [font]
+		font = file
+		for node in hud.get_children():
+			if node is Label:
+				use_font(node)
+		show_screen(screen))
+	request.request("https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tajawal/Tajawal-ExtraBold.ttf")
+
+# A rounded button face with a lit top and a darker lip
+func gloss(color, edge):
+	var key = color.to_html() + edge.to_html()
+	if not gloss_cache.has(key):
+		var body = '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [color.lightened(0.22).to_html(false), color.darkened(0.22).to_html(false)]
+		body += '<rect x="3" y="3" width="122" height="122" rx="36" fill="url(#g)" fill-opacity="%s" stroke="#%s" stroke-width="5"/>' % [color.a, edge.to_html(false)]
+		body += '<rect x="22" y="10" width="84" height="14" rx="7" fill="#fff" fill-opacity="0.18"/>'
+		var box_style = StyleBoxTexture.new()
+		box_style.texture = svg(body, 0.5)
+		box_style.set_texture_margin_all(22)
+		box_style.set_content_margin_all(6)
+		gloss_cache[key] = box_style
+	return gloss_cache[key]
+
+func apply_style(b, color, edge):
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(state, gloss(color, edge))
+
+func count_move(lines):
+	var today = Time.get_date_string_from_system()
+	if meta.get_value("m", "day", "") != today:
+		meta.set_value("m", "day", today)
+		meta.set_value("m", "pieces", 0)
+		meta.set_value("m", "lines", 0)
+	meta.set_value("m", "pieces", meta.get_value("m", "pieces", 0) + 1)
+	meta.set_value("m", "lines", meta.get_value("m", "lines", 0) + lines)
+	meta.set_value("m", "total", meta.get_value("m", "total", 0) + lines)
+	meta.save(META)
+
+func claim(id, reward):
+	meta.set_value("claimed", id, Time.get_date_string_from_system())
+	meta.set_value("m", "coins", meta.get_value("m", "coins", 0) + reward)
+	meta.save(META)
+	fanfare(523.0, [1.0, 1.5, 2.0])
+	show_screen("goals")
+
+# Daily reward, daily tasks and lifetime achievements
+func goals_screen():
+	var today = Time.get_date_string_from_system()
+	var fresh = meta.get_value("m", "day", "") == today
+	var rows = [
+		["gift", "مكافأة اليوم", 1, 1, 100, true],
+		["pieces", "ضع 30 قطعة اليوم", meta.get_value("m", "pieces", 0) if fresh else 0, 30, 150, true],
+		["lines", "امسح 10 صفوف اليوم", meta.get_value("m", "lines", 0) if fresh else 0, 10, 150, true],
+		["total", "امسح 100 صف", meta.get_value("m", "total", 0), 100, 500, false],
+		["score", "حقق 1000 نقطة", best, 1000, 300, false],
+		["level", "أنهِ 10 مراحل", unlocked, 10, 500, false]]
+	label(menu, "المهام والإنجازات", 80, 48)
+	label(menu, "رصيدك: " + str(meta.get_value("m", "coins", 0)), 170, 30, Color("f2d28a"))
+	for i in rows.size():
+		var r = rows[i]
+		var taken = meta.get_value("claimed", r[0], "")
+		var done = taken == today if r[5] else taken != ""
+		var text = r[1] + "  " + str(mini(r[2], r[3])) + "/" + str(r[3]) + "  +" + str(r[4])
+		var b = tile("", "TROPHY", Rect2(30, 240 + 130 * i, 660, 108), "#ffd83d", claim.bind(r[0], r[4]), 28, false)
+		b.text = r[1] + "  ✓" if done else text
+		b.disabled = done or r[2] < r[3]
+		if b.disabled:
+			apply_style(b, Color("1b2048"), Color("3a4280"))
+	tile("HOME", "HOME", Rect2(200, 1100, 320, 90), "#9b86f0", show_screen.bind("home"), 30, false)
 
 func goal_met():
 	var goal = current_level
@@ -991,6 +1088,7 @@ func drop():
 	commit(p.shape, at, p.color, 1, p.get("bomb", -1))
 	pieces[slot] = null
 	moves -= 1
+	count_move(logic.last_lines)
 	if pieces.count(null) == 3:
 		pieces = logic.new_pieces()
 		add_bombs()
