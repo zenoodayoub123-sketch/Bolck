@@ -74,6 +74,8 @@ var revived = false
 var paid = 0
 var earned = 0
 var tutorial_step = 0
+var popping = {}
+var shake_tween
 var ghost_node
 var ghost_cell
 var pointer = Vector2.ZERO
@@ -962,30 +964,41 @@ func update_music():
 	elif not music.playing:
 		music.play()
 
-# A calm eight-note-per-chord loop, generated in code
+# A bright four-chord loop with drums, generated in code
 func make_music():
 	var rate = 22050
-	var melody = [220, 330, 440, 523, 659, 523, 440, 330, 175, 262, 349, 440, 523, 440, 349, 262, 262, 330, 392, 523, 659, 523, 392, 330, 196, 294, 392, 494, 587, 494, 392, 294]
-	var bass = [110, 87, 131, 98]
-	var length = int(rate * 0.28)
+	var lead = [
+		523, 0, 659, 784, 0, 659, 523, 0, 587, 0, 494, 587, 784, 0, 587, 0,
+		523, 0, 659, 880, 0, 784, 659, 0, 698, 0, 523, 440, 523, 587, 659, 0]
+	var bass = [131, 98, 110, 87]
+	var length = int(rate * 0.21)
 	var data = PackedByteArray()
-	data.resize(length * melody.size() * 2)
-	for n in melody.size():
+	data.resize(length * lead.size() * 2)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 5
+	for n in lead.size():
+		var root = bass[int(n / 8)]
 		for i in length:
 			var t = float(i) / rate
-			var env = minf(1.0, i / 500.0) * (1.0 - float(i) / length)
-			var v = sin(TAU * melody[n] * t) * env * 700.0
-			var whole = float((n % 8) * length + i) / (8.0 * length)
-			v += sin(TAU * bass[int(n / 8)] * t) * sin(PI * whole) * 900.0
-			if n % 4 == 0 and t < 0.12:
-				v += sin(TAU * (90.0 * t - 250.0 * t * t)) * (1.0 - t / 0.12) * 1500.0
-			data.encode_s16((n * length + i) * 2, int(v))
+			var left = 1.0 - float(i) / length
+			var attack = minf(1.0, i / 200.0)
+			var v = 0.0
+			if lead[n] > 0:
+				v += (sin(TAU * lead[n] * t) + 0.3 * sin(TAU * lead[n] * 2.0 * t)) * attack * left * left * 650.0
+			v += sin(TAU * root * (2.0 if n % 2 == 1 else 1.0) * t) * attack * left * 750.0
+			if n % 4 == 0 and t < 0.13:
+				v += sin(TAU * (120.0 * t - 320.0 * t * t)) * (1.0 - t / 0.13) * 2100.0
+			if n % 4 == 2 and t < 0.1:
+				v += rng.randf_range(-1.0, 1.0) * (1.0 - t / 0.1) * 750.0
+			if n % 2 == 1 and t < 0.03:
+				v += rng.randf_range(-1.0, 1.0) * (1.0 - t / 0.03) * 450.0
+			data.encode_s16((n * length + i) * 2, clampi(int(v), -32000, 32000))
 	var wav = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = rate
 	wav.data = data
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = length * melody.size()
+	wav.loop_end = length * lead.size()
 	return wav
 
 func fanfare(base, notes):
@@ -1021,6 +1034,7 @@ func use_ability():
 			return
 		for cell in removed:
 			burst(cell, colors[removed[cell]])
+		shake(0.14)
 		if mode == LIGHTNING:
 			tone(1800.0, 0.35, 0.15, 0.0, 0.3)
 		else:
@@ -1078,6 +1092,8 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 	if bomb >= 0:
 		logic.bombs[at + logic.cells(shape_id)[bomb]] = true
 	logic.place(shape_id, at, color, mult)
+	for c in logic.cells(shape_id):
+		popping[at + c] = true
 	var count = 0
 	var cleared = logic.last_lines > 0
 	for cell in filled:
@@ -1093,11 +1109,19 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 			level = mini(level + 1, 4)
 		# The tune climbs with every clear in a row
 		fanfare(523.0 * pow(1.12, mini(logic.combo - 1, 8)), [1.0, 1.25, 1.5, 2.0])
-		cheer(lines_word[level], logic.score - before)
+		var word = say(lines_word[level])
+		if logic.combo > 1:
+			word += "  x" + str(logic.combo)
+		cheer(word, logic.score - before)
+		shake(0.07 + 0.04 * level)
+		tone(500.0, 0.28, 3.0, 0.0, 0.45)
 		confetti(40 + 20 * level)
-		vibrate(40)
+		vibrate(40 + 25 * level)
 	else:
-		tone(330.0, 0.1, 2.0)
+		tone(190.0, 0.09, 0.5, 0.0, 0.2)
+		tone(520.0, 0.07, 1.4)
+		float_text("+" + str(logic.score - before), Vector2(at) + extent(shape_id) / 2.0)
+		vibrate(12)
 	if level < 0 and logic.score > current_best():
 		if blast_mode:
 			best_blast = logic.score
@@ -1207,6 +1231,31 @@ func move_drag():
 	if logic.can_place(p.shape, at):
 		for c in logic.cells(p.shape):
 			block(ghost_node, Vector3(at.x + c.x + 0.5, 0.03, at.y + c.y + 0.5), Vector3(0.9, 0.06, 0.9), colors[p.color].lightened(0.5))
+		show_full_lines(p.shape, at)
+
+# Rows and columns that would be completed light up before the piece is dropped
+func show_full_lines(shape_id, at):
+	var mine = {}
+	for c in logic.cells(shape_id):
+		mine[at + c] = true
+	var glow = Color(1.0, 0.86, 0.3, 0.45)
+	var found = false
+	for i in logic.SIZE:
+		var row = true
+		var col = true
+		for k in logic.SIZE:
+			if logic.grid[i][k] == -1 and not mine.has(Vector2i(k, i)):
+				row = false
+			if logic.grid[k][i] == -1 and not mine.has(Vector2i(i, k)):
+				col = false
+		if row:
+			block(ghost_node, Vector3(4, 0.66, i + 0.5), Vector3(8.0, 0.06, 0.96), glow)
+			found = true
+		if col:
+			block(ghost_node, Vector3(i + 0.5, 0.66, 4), Vector3(0.96, 0.06, 8.0), glow)
+			found = true
+	if found:
+		tone(880.0, 0.05, 1.2)
 
 func refresh():
 	for n in stage.get_children():
@@ -1217,6 +1266,9 @@ func refresh():
 			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("33307a"))
 			if logic.grid[y][x] != -1:
 				var holder = cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, colors[logic.grid[y][x]])
+				if motion_on and popping.has(Vector2i(x, y)):
+					holder.scale = Vector3(1.25, 0.5, 1.25)
+					holder.create_tween().tween_property(holder, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				if logic.bombs.has(Vector2i(x, y)):
 					mark_bomb(holder, 1.0)
 				if logic.ice.has(Vector2i(x, y)):
@@ -1224,6 +1276,7 @@ func refresh():
 				if logic.crystals.has(Vector2i(x, y)):
 					var gem = block(holder, Vector3(0, 0.9, 0), Vector3.ONE * 0.34, Color("7df9ff"))
 					gem.rotation_degrees = Vector3(35, 45, 0)
+	popping.clear()
 	for i in 3:
 		var p = pieces[i]
 		if p == null or i == drag:
@@ -1326,12 +1379,45 @@ func drop():
 func burst(cell, color):
 	if not motion_on:
 		return
-	var node = block(self, Vector3(cell.x + 0.5, 0.4, cell.y + 0.5), Vector3.ONE * 0.8, color.lightened(0.4))
-	var t = create_tween().set_parallel()
-	t.tween_property(node, "position:y", 2.0, 0.4)
-	t.tween_property(node, "rotation:y", PI, 0.4)
-	t.tween_property(node, "scale", Vector3.ZERO, 0.4).set_ease(Tween.EASE_IN)
-	t.chain().tween_callback(node.queue_free)
+	var from = Vector3(cell.x + 0.5, 0.4, cell.y + 0.5)
+	var flash = block(self, from, Vector3.ONE * 0.9, color.lightened(0.6))
+	var f = flash.create_tween()
+	f.tween_property(flash, "scale", Vector3.ZERO, 0.22).set_ease(Tween.EASE_IN)
+	f.tween_callback(flash.queue_free)
+	for k in 5:
+		var shard = block(self, from, Vector3.ONE * randf_range(0.18, 0.32), color.lightened(randf_range(0.0, 0.3)))
+		var away = from + Vector3(randf_range(-1.4, 1.4), randf_range(1.0, 2.6), randf_range(-1.4, 1.4))
+		var t = shard.create_tween().set_parallel()
+		t.tween_property(shard, "position", away, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_property(shard, "rotation", Vector3(randf_range(-5, 5), randf_range(-5, 5), 0), 0.45)
+		t.tween_property(shard, "scale", Vector3.ZERO, 0.45).set_ease(Tween.EASE_IN)
+		t.chain().tween_callback(shard.queue_free)
+
+# A short jolt of the camera; stronger for bigger clears
+func shake(power):
+	if not motion_on:
+		return
+	if shake_tween != null:
+		shake_tween.kill()
+	shake_tween = create_tween()
+	for k in 5:
+		var fade = power * (1.0 - k / 5.0)
+		shake_tween.tween_property(camera, "h_offset", fade * (1 if k % 2 == 0 else -1), 0.04)
+		shake_tween.parallel().tween_property(camera, "v_offset", fade * randf_range(-0.6, 0.6), 0.04)
+	shake_tween.tween_property(camera, "h_offset", 0.0, 0.04)
+	shake_tween.parallel().tween_property(camera, "v_offset", 0.0, 0.04)
+
+# Points that rise from the spot where a piece landed
+func float_text(text, cell):
+	if not motion_on:
+		return
+	var at = camera.unproject_position(Vector3(cell.x, 0.8, cell.y))
+	var l = label(hud, text, at.y - 30, 40, Color("ffc531"))
+	l.position.x = at.x - 360
+	var t = l.create_tween().set_parallel()
+	t.tween_property(l, "position:y", at.y - 130, 0.6)
+	t.tween_property(l, "modulate:a", 0.0, 0.6).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(l.queue_free)
 
 # A short synth note; slide changes the pitch, noise adds crunch
 func tone(freq, seconds, slide = 1.0, delay = 0.0, noise = 0.0):
