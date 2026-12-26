@@ -439,8 +439,17 @@ func page_button(value, x, y, step):
 	b.position.x = x
 	b.size = Vector2(290, 90)
 
+func current_best():
+	return best_blast if blast_mode else best
+
 func goal_met():
 	var goal = current_level
+	if goal.has("lines"):
+		return logic.lines_cleared >= goal.lines
+	if goal.has("score"):
+		return logic.score >= goal.score
+	return logic.ice.is_empty() and logic.crystals.is_empty()
+
 func goal_text():
 	var goal = current_level
 	if goal.has("lines"):
