@@ -103,7 +103,7 @@ func btn(text, y, action, primary = false):
 
 func draw():
 	turn += 1
-	var title = {"me": "حسابي", "friends": "الأصدقاء", "search": "البحث عن أصدقاء", "leaders": "المتصدرين", "challenges": "التحديات"}
+	var title = {"me": "حسابي", "friends": "الأصدقاء", "search": "البحث عن أصدقاء", "leaders": "المتصدرين", "challenges": "التحديات", "blocked": "المحظورين"}
 	main.label(main.menu, title[view] if signed() else "تسجيل الدخول", 40, 52)
 	status = main.label(main.menu, "", 1080, 26)
 	btn("الرئيسية", 1150, main.show_screen.bind("home"))
@@ -196,6 +196,7 @@ func profile():
 	btn("تسجيل خروج", 800, leave)
 	var armed = [false]
 	btn("حذف الحساب", 895, func(): remove_account(armed))
+	btn("المحظورين", 990, open.bind("blocked"))
 
 func save_name(value):
 	if value == "":
@@ -244,7 +245,7 @@ func load_view():
 		fill(cache[v])
 	else:
 		say("جاري التحميل...")
-	var path = "/challenges" if v == "challenges" else "/friends"
+	var path = {"challenges": "/challenges", "blocked": "/blocks"}.get(v, "/friends")
 	if v == "challenges":
 		await flush()
 	var data = await api(path)
@@ -293,10 +294,10 @@ func row(text):
 	list.add_child(box)
 	return box
 
-func small(box, text, action):
+func small(box, text, action, width = 130):
 	var b = Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(130, 70)
+	b.custom_minimum_size = Vector2(width, 70)
 	b.add_theme_font_size_override("font_size", 24)
 	main.use_font(b)
 	main.apply_style(b, Color("262352"), Color.WHITE)
@@ -315,9 +316,15 @@ func fill(data):
 			var line = row(text)
 			if not done:
 				small(line, "العب", func(): main.start_duel(int(item.id), int(item.seed)))
+			small(line, "...", options.bind(item.uid, item.name), 80)
+			continue
+		if view == "blocked":
+			small(row(item.name), "إلغاء الحظر", unblock.bind(item.uid), 200)
 			continue
 		var box = row("%s  (%d)" % [item.name, item.best])
 		if view == "leaders":
+			if item.get("state", "") == "friend":
+				small(box, "...", options.bind(item.uid, item.name), 80)
 			continue
 		var state = item.get("state", "")
 		if state == "friend":
@@ -328,6 +335,61 @@ func fill(data):
 			small(box, "إضافة", func(): friend("add", item, data))
 		else:
 			small(box, "إلغاء" if state == "sent" else "حذف", func(): friend("remove", item, data))
+		small(box, "...", options.bind(item.uid, item.name), 80)
+
+# Report or block one player
+func options(uid, player):
+	for n in list.get_children():
+		n.queue_free()
+	say("")
+	row(player)
+	wide("إبلاغ: اسم مسيء", report.bind(uid, "name"))
+	wide("إبلاغ: صورة مسيئة", report.bind(uid, "photo"))
+	wide("إبلاغ: غش", report.bind(uid, "cheat"))
+	var armed = [false]
+	wide("حظر اللاعب", func(): block(uid, armed))
+	wide("رجوع", open.bind(view))
+
+func wide(text, action):
+	var box = HBoxContainer.new()
+	list.add_child(box)
+	small(box, text, action, 660)
+
+func report(uid, reason):
+	var mine = turn
+	say("لحظة...")
+	var res = await api("/report", {"uid": uid, "reason": reason})
+	if mine == turn:
+		say("ما زبطت، تأكد من الإنترنت" if res == null else "وصلنا البلاغ، شكراً")
+
+func block(uid, armed):
+	if not armed[0]:
+		armed[0] = true
+		return say("اضغط مرة ثانية لتأكيد الحظر")
+	var mine = turn
+	say("لحظة...")
+	var res = await api("/block", {"uid": uid})
+	if res != null:
+		cache = {}
+	if mine != turn:
+		return
+	if res == null:
+		say("ما زبطت، تأكد من الإنترنت")
+	else:
+		open(view)
+
+func unblock(uid):
+	var mine = turn
+	say("لحظة...")
+	var res = await api("/unblock", {"uid": uid})
+	if res != null:
+		cache = {}
+	if mine != turn:
+		return
+	if res == null:
+		say("ما زبطت، تأكد من الإنترنت")
+	else:
+		open("blocked")
 
 # The button changes at once and is undone if the server refuses
 func friend(action, item, data):
