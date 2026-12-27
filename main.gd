@@ -2,6 +2,7 @@ extends Node3D
 
 const Logic = preload("res://board_logic.gd")
 const AuthJS = preload("res://auth_js.gd")
+const Account = preload("res://account.gd")
 const SLOT_Y = 1040.0
 const LIFT = 160.0
 const RAINBOW_COLOR = 5
@@ -9,7 +10,8 @@ const SAVE = "user://best.save"
 # Coming-soon buttons stay hidden until their features exist
 const SHOW_SOON = false
 # Accounts, friends and challenges only work in the web version for now
-var online = OS.has_feature("web")
+var online = true
+var account_ui
 const LOGIC_FIELDS = ["grid", "score", "combo", "energy", "ice", "crystals", "lines_cleared", "bombs"]
 const SETTINGS = "user://settings.cfg"
 # The mark of the game: an isometric cube
@@ -39,7 +41,7 @@ const GLYPHS = {
 	"RAINBOW": '<path d="M18 86A46 46 0 0 1 110 86" fill="none" stroke="#1a1247" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 86A46 46 0 0 1 110 86" fill="none" stroke="#ff4d6d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 86A32 32 0 0 1 96 86" fill="none" stroke="#ffc531" stroke-width="13"/><path d="M45 86A19 19 0 0 1 83 86" fill="none" stroke="#2ed9a3" stroke-width="13"/><circle cx="24" cy="94" r="16" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="44" cy="100" r="13" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="104" cy="94" r="16" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="84" cy="100" r="13" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>'
 }
 # Face and lip colour of each ability button
-const BUTTON_COLORS = [["#ff8a1f", "#b4560a"], ["#ff4d6d", "#a81f40"], ["#2f6bff", "#183c9e"], ["#22b88a", "#0f6e52"], ["#8b5cf6", "#4f2bab"]]
+const BUTTON_COLORS = [["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"]]
 # Cube themes sold in the shop; the sixth colour is the rainbow cube
 const THEMES = [
 	{"id": "classic", "name": "THEME CLASSIC", "price": 0, "colors": ["ff4d5e", "ffab1f", "2fd07a", "2f8cff", "9b5cff", "eef3ff"]},
@@ -128,6 +130,7 @@ var sound_on = true
 var music_on = true
 var motion_on = true
 var music = AudioStreamPlayer.new()
+var music_task = 0
 var menu = CanvasLayer.new()
 var meta = ConfigFile.new()
 var gloss_cache = {}
@@ -246,6 +249,10 @@ func _ready():
 	get_tree().create_timer(1.0).timeout.connect(prepare_music)
 	meta.load(META)
 	apply_theme()
+	if not OS.has_feature("web"):
+		account_ui = Account.new()
+		account_ui.main = self
+		add_child(account_ui)
 	restart()
 	show_screen("home")
 	load_font()
@@ -298,6 +305,8 @@ func show_screen(which):
 		goals_screen()
 	elif which == "shop":
 		shop_screen()
+	elif which == "account":
+		account_ui.draw()
 	elif which == "login":
 		label(menu, "SIGN IN", 260, 72)
 		label(menu, "NEEDS ACCOUNT", 390, 32, Color("8b95ad"))
@@ -353,6 +362,8 @@ func show_screen(which):
 	else:
 		if OS.has_feature("web") and level < 0 and not blast_mode:
 			JavaScriptBridge.eval("window.bv && bv.score && bv.score(%d)" % best, true)
+		elif not OS.has_feature("web") and account_ui.signed():
+			account_ui.sync()
 		var title = "GAME OVER"
 		if level >= 0:
 			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
@@ -572,6 +583,8 @@ func duel_pieces():
 func send_duel(id, score):
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.bv && bv.finish && bv.finish(%d, %d)" % [id, score], true)
+	else:
+		account_ui.finish(id, score)
 
 func maybe_tutorial():
 	if not meta.get_value("m", "tutorial", false):
@@ -651,7 +664,7 @@ func svg(body, zoom):
 	return ImageTexture.create_from_image(image)
 
 func button_body(color, lip, glyph):
-	return '<rect x="4" y="4" width="120" height="120" rx="32" fill="%s" stroke="#1a1247" stroke-width="6"/><rect x="10" y="10" width="108" height="98" rx="26" fill="%s"/><rect x="24" y="16" width="80" height="12" rx="6" fill="#fff" opacity="0.28"/><g transform="translate(18 16) scale(0.72)">%s</g>' % [lip, color, glyph]
+	return '<rect x="4" y="4" width="120" height="120" rx="32" fill="%s" stroke="#1a1247" stroke-width="6"/><rect x="10" y="10" width="108" height="98" rx="26" fill="%s"/><g transform="translate(18 16) scale(0.72)">%s</g>' % [lip, color, glyph]
 
 func make_textures():
 	logo_texture = svg(LOGO, 2.0)
@@ -1008,7 +1021,7 @@ func open_account(view = "me"):
 			JavaScriptBridge.eval(AuthJS.CODE, true)
 			JavaScriptBridge.eval("window.bv && bv.open('%s')" % view, true)
 	else:
-		show_screen("login")
+		account_ui.open(view)
 
 func check_account():
 	var news = JavaScriptBridge.eval("window.bv && bv.take ? bv.take() : ''", true)
@@ -1040,21 +1053,21 @@ func load_font():
 		show_screen(screen))
 	request.request("https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tajawal/Tajawal-ExtraBold.ttf")
 
-# A chunky game button: dark lip below, lit face above
+# Flat button: one accent for main actions, one surface colour for the rest
+const ACCENT = Color("6c4dff")
+const SURFACE = Color("262352")
+
 func gloss(color, edge, down = false):
-	var key = color.to_html() + edge.to_html() + str(down)
+	var main = color.to_html(false) in ["e8920c", "c9780a"]
+	var key = str(main) + str(down)
 	if not gloss_cache.has(key):
-		var top = 13 if down else 4
-		var body = '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [color.lightened(0.22).to_html(false), color.darkened(0.12).to_html(false)]
-		body += '<rect x="3" y="%d" width="122" height="%d" rx="34" fill="#%s" stroke="#1a1247" stroke-width="5"/>' % [top - 1, 126 - top, edge.darkened(0.45).to_html(false)]
-		body += '<rect x="6" y="%d" width="116" height="106" rx="31" fill="url(#g)" stroke="#%s" stroke-width="4"/>' % [top + 2, edge.to_html(false)]
-		body += '<rect x="24" y="%d" width="80" height="11" rx="5" fill="#fff" fill-opacity="0.24"/>' % [top + 8]
-		var box_style = StyleBoxTexture.new()
-		box_style.texture = svg(body, 0.5)
-		box_style.set_texture_margin_all(22)
-		box_style.set_content_margin_all(6)
-		box_style.content_margin_bottom = 4 if down else 13
-		gloss_cache[key] = box_style
+		var look = StyleBoxFlat.new()
+		look.bg_color = ACCENT if main else SURFACE
+		if down:
+			look.bg_color = look.bg_color.darkened(0.2)
+		look.set_corner_radius_all(24)
+		look.set_content_margin_all(8)
+		gloss_cache[key] = look
 	return gloss_cache[key]
 
 func apply_style(b, color, edge):
@@ -1198,7 +1211,11 @@ func press_toggle(i):
 	show_screen(screen)
 
 func prepare_music():
-	music.stream = make_music()
+	music_task = WorkerThreadPool.add_task(func(): music_ready.call_deferred(make_music()))
+
+func music_ready(wav):
+	WorkerThreadPool.wait_for_task_completion(music_task)
+	music.stream = wav
 	update_music()
 
 func update_music():

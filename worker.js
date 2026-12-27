@@ -28,16 +28,51 @@ async function verify(request) {
   }
 }
 
+const hash = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, "0")).join("");
+
+const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="background:#14122e;color:#fff;font-family:sans-serif;text-align:center;padding:40px 20px">
+<h2>VOKSELTRA</h2><p>تابع فقط إذا أنت ضغطت زر Google من اللعبة، ولا ترسل الكود لأي حدا.</p>
+<button id="g" style="background:#6c4dff;color:#fff;border:0;border-radius:16px;padding:16px 28px;font-size:18px">المتابعة بحساب Google</button><h1 id="m"></h1>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyCxWmMrae3-TznZW9VlQtOSsC6xiC1xSqA",authDomain:"block-defff.firebaseapp.com",projectId:"block-defff"});
+var m=document.getElementById("m"),s=location.hash.slice(1);
+document.getElementById("g").onclick=function(){
+ firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(function(r){var u=r.user;return u.getIdToken().then(function(t){return fetch("/pair",{method:"POST",headers:{Authorization:"Bearer "+t},body:JSON.stringify({s:s,refresh:u.refreshToken,name:u.displayName,email:u.email})})})})
+ .then(function(r){if(!r.ok)throw {code:r.status};return r.json()}).then(function(d){m.textContent=d.code}).catch(function(e){m.textContent="ما زبطت: "+e.code})};
+</script></body></html>`;
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    const url = new URL(request.url);
+    // Google sign-in for the Android app: the browser gets a 6-digit code, the app trades it for the session
+    if (request.method === "GET" && url.pathname === "/auth") return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (request.method === "POST" && url.pathname === "/pair/claim") {
+      const b = (await request.json().catch(() => ({}))) || {};
+      const id = await hash(String(b.s || ""));
+      const row = await env.DB.prepare("UPDATE pairs SET tries = tries + 1 WHERE id = ? AND tries < 5 AND created > ? RETURNING *").bind(id, Date.now() - 300000).first();
+      if (!row || row.code !== String(b.code || "")) return reply({ error: "code" }, 403);
+      await env.DB.prepare("DELETE FROM pairs WHERE id = ?").bind(id).run();
+      return reply({ refresh: row.refresh, name: row.name, email: row.email });
+    }
     const uid = await verify(request);
     if (!uid) return reply({ error: "login" }, 401);
-    const url = new URL(request.url);
     const route = request.method + " " + url.pathname;
     const body = request.method === "POST" ? await request.json().catch(() => ({})) || {} : {};
     const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
 
+    if (route === "POST /pair") {
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+      await env.DB.batch([
+        db("DELETE FROM pairs WHERE created < ?", Date.now() - 300000),
+        db("INSERT OR REPLACE INTO pairs (id, code, refresh, name, email, tries, created) VALUES (?, ?, ?, ?, ?, 0, ?)",
+          await hash(String(body.s || "")), code, String(body.refresh || ""), String(body.name || "").slice(0, 20), String(body.email || "").slice(0, 100), Date.now()),
+      ]);
+      return reply({ code });
+    }
     if (route === "POST /me") {
       const name = String(body.name || "").trim().slice(0, 20);
       if (!name) return reply({ error: "name" }, 400);
@@ -49,6 +84,7 @@ export default {
     if (route === "DELETE /me") {
       await env.DB.batch([
         db("DELETE FROM friends WHERE from_uid = ?1 OR to_uid = ?1", uid),
+        db("DELETE FROM challenges WHERE from_uid = ?1 OR to_uid = ?1", uid),
         db("DELETE FROM users WHERE uid = ?1", uid),
       ]);
       return reply({ ok: true });
@@ -67,8 +103,38 @@ export default {
       return reply(list.results);
     }
 
+    if (route === "GET /challenges") {
+      // The other player's score stays hidden until you have played
+      const list = await db(`SELECT c.id, c.seed, u.name,
+          CASE WHEN c.from_uid = ?1 THEN c.from_score ELSE c.to_score END AS mine,
+          CASE WHEN c.from_uid = ?1 AND c.from_score IS NOT NULL THEN c.to_score
+               WHEN c.to_uid = ?1 AND c.to_score IS NOT NULL THEN c.from_score END AS theirs
+        FROM challenges c JOIN users u ON u.uid = CASE WHEN c.from_uid = ?1 THEN c.to_uid ELSE c.from_uid END
+        WHERE c.from_uid = ?1 OR c.to_uid = ?1 ORDER BY c.id DESC LIMIT 30`, uid).all();
+      return reply(list.results);
+    }
+    if (route === "POST /challenges/score") {
+      const id = Math.floor(Number(body.id) || 0);
+      const score = Math.max(0, Math.min(100000, Math.floor(Number(body.score) || 0)));
+      // Each side can send a score only once
+      await env.DB.batch([
+        db("UPDATE challenges SET from_score = ?1 WHERE id = ?2 AND from_uid = ?3 AND from_score IS NULL", score, id, uid),
+        db("UPDATE challenges SET to_score = ?1 WHERE id = ?2 AND to_uid = ?3 AND to_score IS NULL", score, id, uid),
+      ]);
+      return reply({ ok: true });
+    }
+
     const other = String(body.uid || "");
     if (!other || other === uid) return reply({ error: "not found" }, 404);
+    if (route === "POST /challenges") {
+      const friend = await db("SELECT 1 FROM friends WHERE status = 'accepted' AND ((from_uid = ?1 AND to_uid = ?2) OR (from_uid = ?2 AND to_uid = ?1))", uid, other).first();
+      if (!friend) return reply({ error: "not friends" }, 403);
+      // One open challenge per friend
+      const open = await db("SELECT id, seed FROM challenges WHERE from_uid = ? AND to_uid = ? AND from_score IS NULL", uid, other).first();
+      if (open) return reply(open);
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000;
+      return reply(await db("INSERT INTO challenges (from_uid, to_uid, seed) VALUES (?, ?, ?) RETURNING id, seed", uid, other, seed).first());
+    }
     if (route === "POST /friends/add") {
       const users = await db("SELECT COUNT(*) AS n FROM users WHERE uid IN (?, ?)", uid, other).first();
       if (users.n !== 2) return reply({ error: "not found" }, 404);
