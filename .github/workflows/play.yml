@@ -70,6 +70,34 @@ jobs:
           CODE=$((10#$A * 10000 + 10#$B * 100 + 10#$C))
           sed -i "s/^version\/code=.*/version\/code=$CODE/; s/^version\/name=.*/version\/name=\"$V\"/" export_presets.cfg
           echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Add Firebase notifications to the Android project
+        run: |
+          mkdir -p android/build
+          unzip -q $HOME/.local/share/godot/export_templates/${GODOT}.stable/android_source.zip -d android/build
+          echo "${GODOT}.stable" > android/.build_version
+          touch android/build/.gdignore
+          RES=android/build/res
+          if [ -d android/build/src/main/res ]; then RES=android/build/src/main/res; fi
+          mkdir -p $RES/values
+          export RES
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('google-services.json'))
+          p = d['project_info']
+          c = next(c for c in d['client'] if c['client_info']['android_client_info']['package_name'] == 'com.vokseltra.game')
+          values = {
+              'gcm_defaultSenderId': p['project_number'],
+              'project_id': p['project_id'],
+              'google_app_id': c['client_info']['mobilesdk_app_id'],
+              'google_api_key': c['api_key'][0]['current_key'],
+          }
+          rows = ''.join(f'<string name="{k}" translatable="false">{v}</string>' for k, v in values.items())
+          open(os.environ['RES'] + '/values/firebase.xml', 'w').write(f'<resources>{rows}</resources>')
+          PY
+          printf "\ndependencies {\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'\n}\n" >> android/build/build.gradle
+          APP=$(find android/build/src -name GodotApp.java | head -1)
+          test -n "$APP"
+          cp Push.java "$(dirname "$APP")/"
       - name: Export signed AAB
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: blockverse
@@ -79,7 +107,7 @@ jobs:
           G=$RUNNER_TEMP/godot/Godot_v${GODOT}-stable_linux.x86_64
           mkdir -p build
           $G --headless --path . --import
-          $G --headless --path . --install-android-build-template --export-release "Play" build/vokseltra.aab
+          $G --headless --path . --export-release "Play" build/vokseltra.aab
           test -f build/vokseltra.aab
       - uses: actions/upload-artifact@v4
         with:
