@@ -111,6 +111,12 @@ var best = 0
 var over = false
 
 var camera = Camera3D.new()
+# The layout is drawn for 720x1280; "extra" is what this screen has beyond that
+var view_size = Vector2(720, 1280)
+var extra = Vector2.ZERO
+var safe_top = 0.0
+var hud_top = []
+var hud_bottom = []
 var stage = Node3D.new()
 var box = BoxMesh.new()
 var logo_texture
@@ -227,7 +233,7 @@ func _ready():
 	add_child(backdrop)
 	hud = CanvasLayer.new()
 	add_child(hud)
-	label(hud, "VOKSELTRA", 24, 58, Color("ffc531"))
+	var title_label = label(hud, "VOKSELTRA", 24, 58, Color("ffc531"))
 	score_label = label(hud, "", 92, 68)
 	best_label = label(hud, "", 178, 28, Color("b9c2ff"))
 	energy_bar = square(hud, Vector2(58, 1117), Vector2(604, 38), Color("1a1247"), 19)
@@ -240,7 +246,11 @@ func _ready():
 		b.position.x = 144 * i
 		b.size = Vector2(144, 30)
 		buttons.append(b)
-	picture(hud, svg(button_body("#8b5cf6", "#4f2bab", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
+	var pause_icon = picture(hud, svg(button_body("#8b5cf6", "#4f2bab", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
+	for node in [title_label, score_label, best_label, pause_icon]:
+		hud_top.append([node, node.position.y])
+	for node in [energy_bar, energy_fill, energy_label] + ability_icons + buttons:
+		hud_bottom.append([node, node.position.y])
 	menu.layer = 2
 	add_child(menu)
 	background.set_shader_parameter("speed", 1.0 if motion_on else 0.0)
@@ -249,6 +259,8 @@ func _ready():
 	get_tree().create_timer(1.0).timeout.connect(prepare_music)
 	meta.load(META)
 	apply_theme()
+	layout()
+	get_viewport().size_changed.connect(on_resize)
 	if not OS.has_feature("web"):
 		account_ui = Account.new()
 		account_ui.main = self
@@ -267,6 +279,58 @@ func _ready():
 		timer.timeout.connect(check_account)
 		add_child(timer)
 
+# Fits the game to the whole screen, whatever its shape
+func layout():
+	view_size = get_viewport().get_visible_rect().size
+	extra = view_size - Vector2(720, 1280)
+	safe_top = 0.0
+	if OS.has_feature("android"):
+		var window = DisplayServer.window_get_size()
+		if window.y > 0:
+			safe_top = DisplayServer.get_display_safe_area().position.y * view_size.y / window.y
+	# The board stays in the middle and keeps its size on wide screens
+	camera.size = 9.0 * view_size.x / 720.0
+	hud.offset = extra / 2.0
+	menu.offset = extra / 2.0
+	var top_shift = top_offset()
+	for item in hud_top:
+		item[0].position.y = item[1] + top_shift
+	for item in hud_bottom:
+		item[0].position.y = item[1] + extra.y / 2.0
+
+# How far the score and pause button move up, in hud coordinates
+func top_offset():
+	return -extra.y / 2.0 + safe_top + maxf(0.0, extra.y - safe_top) * 0.15
+
+# Screen point of a piece slot
+func slot_point(i):
+	return Vector2(120 + 240 * i, SLOT_Y + extra.y * 0.25) + hud.offset
+
+func on_resize():
+	layout()
+	refresh()
+	if screen in ["home", "modes", "login", "goals", "shop", "map", "pause", "settings"]:
+		show_screen(screen)
+
+# Makes a background cover the whole screen
+func fill_screen(node):
+	node.set_meta("background", true)
+	node.position = -menu.offset
+	node.size = view_size
+
+# Pins menu items to the top or bottom edge; the rest stay centred
+func dock(which):
+	var limits = {"home": [250, 860], "shop": [280, 1040], "map": [200, 1040], "pause": [100, 9999], "settings": [100, 9999]}
+	if not limits.has(which):
+		return
+	for node in menu.get_children():
+		if node.is_queued_for_deletion() or node.has_meta("background") or not node is Control:
+			continue
+		if node.position.y < limits[which][0]:
+			node.position.y += safe_top - extra.y / 2.0
+		elif node.position.y >= limits[which][1]:
+			node.position.y += extra.y / 2.0
+
 # Full-screen menus: "home", "pause", "over"; "" goes back to the board
 # Same art and progress bar as the web version
 func loading_screen():
@@ -276,6 +340,10 @@ func loading_screen():
 	var art = TextureRect.new()
 	art.texture = load("res://loading.png")
 	layer.add_child(art)
+	# Scale the picture and its bar together until they cover the screen
+	var zoom = maxf(view_size.x / 720.0, view_size.y / 1280.0)
+	layer.scale = Vector2.ONE * zoom
+	layer.offset = view_size / 2.0 - Vector2(360, 640) * zoom
 	square(layer, Vector2(107, 1039), Vector2(508, 68), Color("121a45"), 34)
 	var fill = square(layer, Vector2(113, 1045), Vector2(56, 56), Color("ffc531"), 28)
 	var percent = label(layer, "0%", 1050, 34)
@@ -293,7 +361,7 @@ func show_screen(which):
 		return
 	var shade = ColorRect.new()
 	shade.color = Color(0.07, 0.06, 0.22, 0.95)
-	shade.size = Vector2(720, 1280)
+	fill_screen(shade)
 	menu.add_child(shade)
 	if which == "tutorial":
 		shade.color.a = 0.6
@@ -303,6 +371,9 @@ func show_screen(which):
 		var art = TextureRect.new()
 		art.texture = load("res://home.jpg")
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		fill_screen(art)
 		menu.add_child(art)
 		shade.color.a = 0.0 if which == "home" else 0.82
 		menu.move_child(shade, -1)
@@ -409,6 +480,7 @@ func show_screen(which):
 			button("TRY AGAIN", "AGAIN", "#3fc49a", 790, new_game)
 			button("MAP", "HOME", "#9b86f0", 920, open_map)
 		fanfare(330.0, [1.5, 1.25, 1.0, 0.75])
+	dock(which)
 
 func square(parent, pos, size, color, radius = 12):
 	var p = Panel.new()
@@ -490,10 +562,10 @@ func open_shop_tab(i):
 
 func shop_screen():
 	# Striped shop awning with a scalloped edge
-	for k in 8:
+	for k in range(-6, 14):
 		var stripe = Color("ff4d6d") if k % 2 == 0 else Color("fff4f6")
 		square(menu, Vector2(90 * k, 74), Vector2(90, 90), stripe, 45)
-		square(menu, Vector2(90 * k, -20), Vector2(90, 139), stripe, 0)
+		square(menu, Vector2(90 * k, -200), Vector2(90, 319), stripe, 0)
 	square(menu, Vector2(190, 36), Vector2(340, 100), Color("1a1247"), 30)
 	label(menu, "SHOP", 40, 58, Color("ffc531"))
 	square(menu, Vector2(245, 182), Vector2(230, 62), Color("1a1247"), 31)
@@ -1577,7 +1649,7 @@ func refresh():
 		if p == null or i == drag:
 			continue
 		var e = extent(p.shape)
-		var start = to_world(Vector2(120 + 240 * i, SLOT_Y)) - Vector3(e.x, 0, e.y) * 0.25
+		var start = to_world(slot_point(i)) - Vector3(e.x, 0, e.y) * 0.25
 		var list = logic.cells(p.shape)
 		for k in list.size():
 			var c = list[k]
@@ -1658,17 +1730,19 @@ func _input(event):
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
+		# Same point measured in the 720x1280 layout
+		var p = pointer - hud.offset
 		if event.pressed:
-			if pointer.y < 190 and pointer.x < 200:
+			if p.y < 190 + top_offset() and p.x < 200:
 				show_screen("pause")
 				get_viewport().set_input_as_handled()
 				return
-			if pointer.y > 1156:
-				press_ability(clampi(int(pointer.x / 144.0), 0, 4))
-			elif mode >= 0 and pointer.y < 880:
+			if p.y > 1156 + extra.y / 2.0:
+				press_ability(clampi(int(p.x / 144.0), 0, 4))
+			elif mode >= 0 and p.y < 880:
 				use_ability()
-			elif abs(pointer.y - SLOT_Y) < 110:
-				var i = clampi(int(pointer.x / 240.0), 0, 2)
+			elif abs(p.y - (SLOT_Y + extra.y * 0.25)) < 110:
+				var i = clampi(int(p.x / 240.0), 0, 2)
 				if pieces[i] != null:
 					drag = i
 					mode = -1
@@ -1735,7 +1809,7 @@ func shake(power):
 func float_text(text, cell):
 	if not motion_on:
 		return
-	var at = camera.unproject_position(Vector3(cell.x, 0.8, cell.y))
+	var at = camera.unproject_position(Vector3(cell.x, 0.8, cell.y)) - hud.offset
 	var l = label(hud, text, at.y - 30, 40, Color("ffc531"))
 	l.position.x = at.x - 360
 	var t = l.create_tween().set_parallel()

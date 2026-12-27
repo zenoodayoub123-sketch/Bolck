@@ -363,7 +363,9 @@ func check_update():
 	add_child(layer)
 	var shade = ColorRect.new()
 	shade.color = Color(0.08, 0.07, 0.18, 0.96)
-	shade.size = Vector2(720, 1280)
+	layer.offset = main.menu.offset
+	shade.position = -layer.offset
+	shade.size = main.view_size
 	layer.add_child(shade)
 	main.label(layer, "في تحديث جديد " + latest, 430, 44)
 	var url = "https://github.com/%s/releases/download/apk-latest/vokseltra.apk" % repo
