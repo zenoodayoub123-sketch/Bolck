@@ -673,10 +673,32 @@ func start_duel(id, seed_value):
 func duel_pieces():
 	var rng = RandomNumberGenerator.new()
 	rng.seed = duel_seed * 1000 + duel_turn
+	# Five sets warm up, five are mixed, the last five decide it
+	var stage = duel_stage()
+	var has_big = false
 	var out = []
 	for i in 3:
-		out.append({"shape": rng.randi_range(0, logic.SHAPES.size() - 1), "color": rng.randi_range(0, 4)})
+		var shape = logic.EASY[rng.randi_range(0, logic.EASY.size() - 1)]
+		if stage == 1 and rng.randf() < 0.35:
+			shape = rng.randi_range(14, 19)
+		elif stage == 2:
+			# Any shape, with the 3x3 square kept rare
+			if rng.randf() < 0.05:
+				shape = 8
+			else:
+				shape = rng.randi_range(0, logic.SHAPES.size() - 2)
+				if shape >= 8:
+					shape += 1
+		# At most one big piece in a set
+		if shape in [5, 6, 8, 9]:
+			if has_big:
+				shape = logic.EASY[rng.randi_range(0, logic.EASY.size() - 1)]
+			has_big = true
+		out.append({"shape": shape, "color": rng.randi_range(0, 4)})
 	return out
+
+func duel_stage():
+	return clampi(floori(duel_turn / 5.0), 0, 2)
 
 func send_duel(id, score):
 	if OS.has_feature("web"):
@@ -1767,7 +1789,8 @@ func drop():
 	drag = -1
 	if not logic.can_place(p.shape, at):
 		return
-	commit(p.shape, at, p.color, 1, p.get("bomb", -1))
+	# Lines count double in the last stage of a challenge
+	commit(p.shape, at, p.color, 2 if duel > 0 and duel_stage() == 2 else 1, p.get("bomb", -1))
 	pieces[slot] = null
 	moves -= 1
 	count_move(logic.last_lines)
@@ -1775,6 +1798,8 @@ func drop():
 		if duel > 0:
 			duel_turn += 1
 			pieces = duel_pieces()
+			if duel_turn == 10:
+				float_text("×2", Vector2(4, 4))
 		else:
 			pieces = logic.classic_pieces() if level < 0 and not blast_mode else logic.new_pieces()
 		add_bombs()
