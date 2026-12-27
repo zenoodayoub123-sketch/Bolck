@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  GODOT: "4.6.3"
+  GODOT: "4.4.1"
 
 jobs:
   apk:
@@ -35,27 +35,36 @@ jobs:
       - name: Point Godot at Java, the Android SDK and the test key
         run: |
           mkdir -p $HOME/.config/godot
-          cat > $HOME/.config/godot/editor_settings-4.6.tres <<SETTINGS
+          cat > $HOME/.config/godot/editor_settings-4.4.tres <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/android_sdk_path = "$ANDROID_HOME"
           SETTINGS
+      - name: Set the version from version.yml
+        run: |
+          V=$(sed -n 's/^version:[[:space:]]*//p' version.yml | tr -d '"\r ')
+          echo "$V" | grep -qE '^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$' || { echo "version.yml must look like 1.2.3"; exit 1; }
+          IFS=. read -r A B C <<< "$V"
+          CODE=$((10#$A * 10000 + 10#$B * 100 + 10#$C))
+          sed -i "s/^version\/code=.*/version\/code=$CODE/; s/^version\/name=.*/version\/name=\"$V\"/" export_presets.cfg
+          sed -i "/^\[application\]/a config/version=\"$V\"\nconfig/repo=\"$GITHUB_REPOSITORY\"" project.godot
+          echo "VERSION=$V" >> "$GITHUB_ENV"
       - name: Export APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           G=$RUNNER_TEMP/godot/Godot_v${GODOT}-stable_linux.x86_64
           mkdir -p build
           $G --headless --path . --import
-          $G --headless --path . --export-debug "Android" build/vokseltra.apk
+          $G --headless --path . --export-release "Android" build/vokseltra.apk
           test -f build/vokseltra.apk
       - name: Publish the APK as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest build/vokseltra.apk --title "VOKSELTRA APK" --notes "Test build"
+          gh release create apk-latest build/vokseltra.apk --title "VOKSELTRA APK $VERSION" --notes "Test build"
