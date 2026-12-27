@@ -28,16 +28,51 @@ async function verify(request) {
   }
 }
 
+const hash = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, "0")).join("");
+
+const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="background:#14122e;color:#fff;font-family:sans-serif;text-align:center;padding:40px 20px">
+<h2>VOKSELTRA</h2><p>تابع فقط إذا أنت ضغطت زر Google من اللعبة، ولا ترسل الكود لأي حدا.</p>
+<button id="g" style="background:#6c4dff;color:#fff;border:0;border-radius:16px;padding:16px 28px;font-size:18px">المتابعة بحساب Google</button><h1 id="m"></h1>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyCxWmMrae3-TznZW9VlQtOSsC6xiC1xSqA",authDomain:"block-defff.firebaseapp.com",projectId:"block-defff"});
+var m=document.getElementById("m"),s=location.hash.slice(1);
+document.getElementById("g").onclick=function(){
+ firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(function(r){var u=r.user;return u.getIdToken().then(function(t){return fetch("/pair",{method:"POST",headers:{Authorization:"Bearer "+t},body:JSON.stringify({s:s,refresh:u.refreshToken,name:u.displayName,email:u.email})})})})
+ .then(function(r){if(!r.ok)throw {code:r.status};return r.json()}).then(function(d){m.textContent=d.code}).catch(function(e){m.textContent="ما زبطت: "+e.code})};
+</script></body></html>`;
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    const url = new URL(request.url);
+    // Google sign-in for the Android app: the browser gets a 6-digit code, the app trades it for the session
+    if (request.method === "GET" && url.pathname === "/auth") return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (request.method === "POST" && url.pathname === "/pair/claim") {
+      const b = (await request.json().catch(() => ({}))) || {};
+      const id = await hash(String(b.s || ""));
+      const row = await env.DB.prepare("UPDATE pairs SET tries = tries + 1 WHERE id = ? AND tries < 5 AND created > ? RETURNING *").bind(id, Date.now() - 300000).first();
+      if (!row || row.code !== String(b.code || "")) return reply({ error: "code" }, 403);
+      await env.DB.prepare("DELETE FROM pairs WHERE id = ?").bind(id).run();
+      return reply({ refresh: row.refresh, name: row.name, email: row.email });
+    }
     const uid = await verify(request);
     if (!uid) return reply({ error: "login" }, 401);
-    const url = new URL(request.url);
     const route = request.method + " " + url.pathname;
     const body = request.method === "POST" ? await request.json().catch(() => ({})) || {} : {};
     const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
 
+    if (route === "POST /pair") {
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+      await env.DB.batch([
+        db("DELETE FROM pairs WHERE created < ?", Date.now() - 300000),
+        db("INSERT OR REPLACE INTO pairs (id, code, refresh, name, email, tries, created) VALUES (?, ?, ?, ?, ?, 0, ?)",
+          await hash(String(body.s || "")), code, String(body.refresh || ""), String(body.name || "").slice(0, 20), String(body.email || "").slice(0, 100), Date.now()),
+      ]);
+      return reply({ code });
+    }
     if (route === "POST /me") {
       const name = String(body.name || "").trim().slice(0, 20);
       if (!name) return reply({ error: "name" }, 400);

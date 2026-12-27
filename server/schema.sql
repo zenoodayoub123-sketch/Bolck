@@ -1,3 +1,9 @@
 CREATE TABLE IF NOT EXISTS users (uid TEXT PRIMARY KEY, name TEXT NOT NULL, photo TEXT NOT NULL DEFAULT '', best INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS friends (from_uid TEXT NOT NULL, to_uid TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY (from_uid, to_uid));
 CREATE TABLE IF NOT EXISTS challenges (id INTEGER PRIMARY KEY AUTOINCREMENT, from_uid TEXT NOT NULL, to_uid TEXT NOT NULL, seed INTEGER NOT NULL, from_score INTEGER, to_score INTEGER);
+
+CREATE INDEX IF NOT EXISTS users_name ON users (name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS friends_to ON friends (to_uid);
+CREATE INDEX IF NOT EXISTS challenges_from ON challenges (from_uid);
+CREATE INDEX IF NOT EXISTS challenges_to ON challenges (to_uid);
+CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, code TEXT NOT NULL, refresh TEXT NOT NULL, name TEXT, email TEXT, tries INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
