@@ -1,3 +1,6 @@
+import PRIVACY from "./privacy.html";
+import TERMS from "./terms.html";
+
 const PROJECT = "block-defff";
 const KEYS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const CORS = {
@@ -120,6 +123,7 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
+    if (request.method === "GET" && (url.pathname === "/privacy" || url.pathname === "/terms")) return new Response(url.pathname === "/privacy" ? PRIVACY : TERMS, { headers: { "Content-Type": "text/html; charset=utf-8" } });
     // Google sign-in for the Android app: the browser gets a 6-digit code, the app trades it for the session
     if (request.method === "GET" && url.pathname === "/auth") return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
     if (request.method === "POST" && url.pathname === "/pair/claim") {
