@@ -60,8 +60,9 @@ jobs:
           G=$RUNNER_TEMP/godot/Godot_v${GODOT}-stable_linux.x86_64
           mkdir -p build
           $G --headless --path . --import
-          $G --headless --path . --export-release "Android" build/vokseltra.apk
-          test -f build/vokseltra.apk
+          # Godot can hang after the APK is done, so stop it and check the file itself
+          timeout -k 10 300 $G --headless --path . --export-release "Android" build/vokseltra.apk || echo "Godot did not exit cleanly"
+          "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify build/vokseltra.apk
       - name: Publish the APK as a release
         env:
           GH_TOKEN: ${{ github.token }}
