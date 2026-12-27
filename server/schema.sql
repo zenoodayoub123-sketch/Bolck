@@ -7,3 +7,5 @@ CREATE INDEX IF NOT EXISTS friends_to ON friends (to_uid);
 CREATE INDEX IF NOT EXISTS challenges_from ON challenges (from_uid);
 CREATE INDEX IF NOT EXISTS challenges_to ON challenges (to_uid);
 CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, code TEXT NOT NULL, refresh TEXT NOT NULL, name TEXT, email TEXT, tries INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices (token TEXT PRIMARY KEY, uid TEXT, seen INTEGER NOT NULL DEFAULT 0, reminded INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS devices_uid ON devices (uid);

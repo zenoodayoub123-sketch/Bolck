@@ -7,3 +7,7 @@ workers_dev = true
 binding = "DB"
 database_name = "blockverse"
 database_id = "DB_ID"
+
+# 19:00 to 21:00 in Damascus
+[triggers]
+crons = ["*/5 16-17 * * *"]

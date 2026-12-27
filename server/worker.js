@@ -30,6 +30,75 @@ async function verify(request) {
 
 const hash = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, "0")).join("");
 
+// Push notifications through Firebase, signed with the service account secret
+const b64 = (data) => btoa(String.fromCharCode(...new Uint8Array(data))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const text64 = (value) => b64(new TextEncoder().encode(JSON.stringify(value)));
+let access = { token: "", until: 0 };
+
+async function accessToken(env) {
+  if (access.token && Date.now() < access.until) return access.token;
+  const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = text64({ alg: "RS256", typ: "JWT" }) + "." + text64({
+    iss: account.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  });
+  const pem = bytes(account.private_key.replace(/-----[^-]+-----|\s/g, ""));
+  const key = await crypto.subtle.importKey("pkcs8", pem, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sign = b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: unsigned + "." + sign }),
+  });
+  if (!res.ok) throw new Error("google auth " + res.status);
+  access = { token: (await res.json()).access_token, until: Date.now() + 3000000 };
+  return access.token;
+}
+
+async function push(env, tokens, title, body) {
+  if (!env.FIREBASE_SERVICE_ACCOUNT || !tokens.length) return;
+  const auth = "Bearer " + await accessToken(env);
+  await Promise.all(tokens.map(async (token) => {
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "high" } } }),
+    });
+    // The app was removed from that phone
+    if (res.status === 404) await env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(token).run();
+    else if (!res.ok) console.log("push failed", res.status, await res.text());
+  }));
+}
+
+// Tells one side of a challenge that the other side has played
+async function tell(env, id, from) {
+  const c = await env.DB.prepare("SELECT c.from_uid, c.to_uid, a.name AS a, b.name AS b FROM challenges c JOIN users a ON a.uid = c.from_uid JOIN users b ON b.uid = c.to_uid WHERE c.id = ?").bind(id).first();
+  if (!c) return;
+  const to = from ? c.to_uid : c.from_uid;
+  const found = await env.DB.prepare("SELECT token FROM devices WHERE uid = ? ORDER BY seen DESC LIMIT 5").bind(to).all();
+  const tokens = found.results.map((r) => r.token);
+  if (from) await push(env, tokens, "⚔️ " + c.a + " تحدّاك", "دورك هلق، فيك تكسر رقمه؟");
+  else await push(env, tokens, "🏆 " + c.b + " لعب تحدّيك", "ادخل وشوف مين ربح");
+}
+
+// One reminder a day for phones that have not opened the game today
+async function remind(env) {
+  const day = 86400000, local = 3 * 3600000;
+  const now = Date.now();
+  const today = Math.floor((now + local) / day) * day - local;
+  // A few at a time: a free Worker may only make about 50 requests per run
+  const due = await env.DB.prepare("UPDATE devices SET reminded = ?1 WHERE token IN (SELECT token FROM devices WHERE seen < ?2 AND reminded < ?2 AND seen > ?3 LIMIT 40) RETURNING token")
+    .bind(now, today, now - 14 * day).all();
+  await push(env, due.results.map((r) => r.token), "🎁 هديتك ناطرتك", "خلّص مهام اليوم ولا تقطع السلسلة 🔥");
+}
+
+async function saveDevice(env, token, uid) {
+  token = String(token || "");
+  if (token.length < 20 || token.length > 500) return reply({ error: "token" }, 400);
+  await env.DB.prepare("INSERT INTO devices (token, uid, seen) VALUES (?1, ?2, ?3) ON CONFLICT(token) DO UPDATE SET uid = ?2, seen = ?3").bind(token, uid, Date.now()).run();
+  return reply({ ok: true });
+}
+
 const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <body style="background:#14122e;color:#fff;font-family:sans-serif;text-align:center;padding:40px 20px">
 <h2>VOKSELTRA</h2><p>تابع فقط إذا أنت ضغطت زر Google من اللعبة، ولا ترسل الكود لأي حدا.</p>
@@ -45,7 +114,10 @@ document.getElementById("g").onclick=function(){
 </script></body></html>`;
 
 export default {
-  async fetch(request, env) {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(remind(env));
+  },
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     // Google sign-in for the Android app: the browser gets a 6-digit code, the app trades it for the session
@@ -58,12 +130,18 @@ export default {
       await env.DB.prepare("DELETE FROM pairs WHERE id = ?").bind(id).run();
       return reply({ refresh: row.refresh, name: row.name, email: row.email });
     }
+    // Phones without an account still get the daily reminder
+    if (request.method === "POST" && url.pathname === "/device/anon") {
+      const b = (await request.json().catch(() => ({}))) || {};
+      return saveDevice(env, b.token, null);
+    }
     const uid = await verify(request);
     if (!uid) return reply({ error: "login" }, 401);
     const route = request.method + " " + url.pathname;
     const body = request.method === "POST" ? await request.json().catch(() => ({})) || {} : {};
     const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
 
+    if (route === "POST /device") return saveDevice(env, body.token, uid);
     if (route === "POST /pair") {
       const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
       await env.DB.batch([
@@ -85,6 +163,7 @@ export default {
       await env.DB.batch([
         db("DELETE FROM friends WHERE from_uid = ?1 OR to_uid = ?1", uid),
         db("DELETE FROM challenges WHERE from_uid = ?1 OR to_uid = ?1", uid),
+        db("UPDATE devices SET uid = NULL WHERE uid = ?1", uid),
         db("DELETE FROM users WHERE uid = ?1", uid),
       ]);
       return reply({ ok: true });
@@ -117,10 +196,13 @@ export default {
       const id = Math.floor(Number(body.id) || 0);
       const score = Math.max(0, Math.min(100000, Math.floor(Number(body.score) || 0)));
       // Each side can send a score only once
-      await env.DB.batch([
+      const done = await env.DB.batch([
         db("UPDATE challenges SET from_score = ?1 WHERE id = ?2 AND from_uid = ?3 AND from_score IS NULL", score, id, uid),
         db("UPDATE challenges SET to_score = ?1 WHERE id = ?2 AND to_uid = ?3 AND to_score IS NULL", score, id, uid),
       ]);
+      // Notify only when a score was really saved, not on a repeat
+      const from = done[0].meta.changes > 0;
+      if (from || done[1].meta.changes > 0) ctx.waitUntil(tell(env, id, from).catch((e) => console.log(e.message)));
       return reply({ ok: true });
     }
 
