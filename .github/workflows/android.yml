@@ -51,6 +51,30 @@ jobs:
           sed -i "s/^version\/code=.*/version\/code=$CODE/; s/^version\/name=.*/version\/name=\"$V\"/" export_presets.cfg
           sed -i "/^\[application\]/a config/version=\"$V\"\nconfig/repo=\"$GITHUB_REPOSITORY\"" project.godot
           echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Add Firebase notifications to the Android project
+        run: |
+          mkdir -p android/build
+          unzip -q $HOME/.local/share/godot/export_templates/${GODOT}.stable/android_source.zip -d android/build
+          echo "${GODOT}.stable" > android/.build_version
+          touch android/build/.gdignore
+          mkdir -p android/build/res/values
+          python3 - <<'PY'
+          import json
+          d = json.load(open('google-services.json'))
+          p = d['project_info']
+          c = next(c for c in d['client'] if c['client_info']['android_client_info']['package_name'] == 'com.vokseltra.game')
+          values = {
+              'gcm_defaultSenderId': p['project_number'],
+              'project_id': p['project_id'],
+              'google_app_id': c['client_info']['mobilesdk_app_id'],
+              'google_api_key': c['api_key'][0]['current_key'],
+          }
+          rows = ''.join(f'<string name="{k}" translatable="false">{v}</string>' for k, v in values.items())
+          open('android/build/res/values/firebase.xml', 'w').write(f'<resources>{rows}</resources>')
+          PY
+          printf "\ndependencies {\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'\n}\n" >> android/build/build.gradle
+          mkdir -p android/build/src/com/godot/game
+          cp Push.java android/build/src/com/godot/game/
       - name: Export APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/debug.keystore
@@ -61,7 +85,7 @@ jobs:
           mkdir -p build
           $G --headless --path . --import
           # Godot can hang after the APK is done, so stop it and check the file itself
-          timeout -k 10 300 $G --headless --path . --export-release "Android" build/vokseltra.apk || echo "Godot did not exit cleanly"
+          timeout -k 10 900 $G --headless --path . --export-release "Android" build/vokseltra.apk || echo "Godot did not exit cleanly"
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify build/vokseltra.apk
       - name: Publish the APK as a release
         env:
