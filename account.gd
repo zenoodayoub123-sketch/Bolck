@@ -123,6 +123,8 @@ func login_page():
 	btn("دخول", 700, func(): email("signInWithPassword", mail.text, pass_word.text), true)
 	btn("إنشاء حساب", 795, func(): email("signUp", mail.text, pass_word.text))
 	btn("نسيت كلمة السر", 890, func(): reset(mail.text))
+	# Shown before signing in: continuing means accepting these
+	main.policy_links(990)
 
 func google():
 	pair = Crypto.new().generate_random_bytes(24).hex_encode()

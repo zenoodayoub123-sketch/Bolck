@@ -103,6 +103,7 @@ var energy_bar
 var shop_tab = 0
 const DUEL_PIECES = 45
 const DUEL_PRIZE = 100
+const SITE = "https://blockverse-server.zenoodayoub123.workers.dev"
 var shake_tween
 var ghost_node
 var ghost_cell
@@ -405,6 +406,7 @@ func show_screen(which):
 		label(menu, "SETTINGS", 200, 72, Color("eef3ff"))
 		toggle_buttons(450)
 		button("HOME", "HOME", "#9b86f0", 900, show_screen.bind("home"))
+		policy_links(1040)
 	elif which == "map":
 		map_screen()
 	elif which == "pause":
@@ -771,6 +773,11 @@ func button(value, glyph, color, y, action):
 	b.button_up.connect(bounce.bind(b, 1.0))
 	b.pressed.connect(action)
 	return b
+
+# Privacy policy and terms open in the browser
+func policy_links(y):
+	tile("سياسة الخصوصية" if arabic else "Privacy Policy", "USER", Rect2(40, y, 310, 76), "#b18cff", OS.shell_open.bind(SITE + "/privacy"), 24, false, "#262352")
+	tile("شروط الاستخدام" if arabic else "Terms of Use", "USER", Rect2(370, y, 310, 76), "#b18cff", OS.shell_open.bind(SITE + "/terms"), 24, false, "#262352")
 
 func toggle_buttons(y):
 	button(say("SOUND") + ": " + say("ON" if sound_on else "OFF"), "SOUND", "#4cc9f0" if sound_on else "#4a5266", y, press_toggle.bind(0))
