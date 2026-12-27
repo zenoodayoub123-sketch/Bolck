@@ -256,6 +256,8 @@ func _ready():
 	restart()
 	show_screen("home")
 	load_font()
+	if not OS.has_feature("web"):
+		loading_screen()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval(AuthJS.CODE, true)
 		JavaScriptBridge.eval("window.bv && (bv.best = %d)" % best, true)
@@ -266,6 +268,23 @@ func _ready():
 		add_child(timer)
 
 # Full-screen menus: "home", "pause", "over"; "" goes back to the board
+# Same art and progress bar as the web version
+func loading_screen():
+	var layer = CanvasLayer.new()
+	layer.layer = 4
+	add_child(layer)
+	var art = TextureRect.new()
+	art.texture = load("res://loading.png")
+	layer.add_child(art)
+	square(layer, Vector2(107, 1039), Vector2(508, 68), Color("121a45"), 34)
+	var fill = square(layer, Vector2(113, 1045), Vector2(56, 56), Color("ffc531"), 28)
+	var percent = label(layer, "0%", 1050, 34)
+	var t = create_tween()
+	t.tween_method(func(v):
+		fill.size.x = maxf(56.0, 496.0 * v)
+		percent.text = str(int(v * 100)) + "%", 0.0, 1.0, 1.0)
+	t.tween_callback(layer.queue_free)
+
 func show_screen(which):
 	screen = which
 	for n in menu.get_children():
@@ -1442,7 +1461,7 @@ func restart():
 		moves = DUEL_PIECES
 		pieces = duel_pieces()
 	else:
-		pieces = logic.new_pieces()
+		pieces = logic.classic_pieces() if level < 0 and not blast_mode else logic.new_pieces()
 	add_bombs()
 	over = false
 	drag = -1
@@ -1676,7 +1695,7 @@ func drop():
 			duel_turn += 1
 			pieces = duel_pieces()
 		else:
-			pieces = logic.new_pieces()
+			pieces = logic.classic_pieces() if level < 0 and not blast_mode else logic.new_pieces()
 		add_bombs()
 	check_over()
 	save_game()

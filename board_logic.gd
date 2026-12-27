@@ -188,3 +188,84 @@ func new_pieces():
 				return out
 	out[0].shape = 0
 	return out
+
+# Classic mode: very easy at first, harder as the score grows.
+# Every new set of three can be placed completely (in the right order).
+const EASY = [0, 1, 2, 3, 4, 7, 10, 11, 12, 13]
+const HARD_AT = 5000.0
+
+func classic_pieces():
+	var level = clampf((score - 300) / HARD_AT, 0.0, 1.0)
+	var board = 0
+	for y in SIZE:
+		for x in SIZE:
+			if grid[y][x] != -1:
+				board |= 1 << (y * SIZE + x)
+	for attempt in 40:
+		var ids = []
+		for i in 3:
+			if randf() < level:
+				ids.append(randi() % SHAPES.size())
+			else:
+				ids.append(EASY[randi() % EASY.size()])
+		# Early on, hand out a piece that completes a line when there is one
+		if attempt < 20 and randf() > level:
+			var helper = line_maker(board)
+			if helper >= 0:
+				ids[randi() % 3] = helper
+		if solvable(board, ids, [2000]):
+			return as_pieces(ids)
+	return as_pieces([0, 0, 0])
+
+func as_pieces(ids):
+	return ids.map(func(id): return {"shape": id, "color": randi() % 5})
+
+func masks(shape_id):
+	var out = []
+	var wide = SHAPES[shape_id][0].length()
+	var tall = SHAPES[shape_id].size()
+	var base = 0
+	for c in cells(shape_id):
+		base |= 1 << (c.y * SIZE + c.x)
+	for y in SIZE - tall + 1:
+		for x in SIZE - wide + 1:
+			out.append(base << (y * SIZE + x))
+	return out
+
+# The board after placing, with full rows and columns removed
+func cleared(board):
+	var gone = 0
+	for i in SIZE:
+		var row = 0xFF << (i * SIZE)
+		var col = 0x0101010101010101 << i
+		if board & row == row:
+			gone |= row
+		if board & col == col:
+			gone |= col
+	return board & ~gone
+
+func line_maker(board):
+	var order = EASY.duplicate()
+	order.shuffle()
+	for id in order:
+		for m in masks(id):
+			if board & m == 0 and cleared(board | m) != board | m:
+				return id
+	return -1
+
+# Tries every order and position; "budget" keeps a crowded board from stalling the game
+func solvable(board, ids, budget):
+	if ids.is_empty():
+		return true
+	for i in ids.size():
+		var rest = ids.duplicate()
+		rest.remove_at(i)
+		for m in masks(ids[i]):
+			if board & m != 0:
+				continue
+			budget[0] -= 1
+			if budget[0] < 0:
+				return false
+			if solvable(cleared(board | m), rest, budget):
+				return true
+	return false
