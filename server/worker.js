@@ -166,6 +166,8 @@ export default {
     if (route === "DELETE /me") {
       await env.DB.batch([
         db("DELETE FROM friends WHERE from_uid = ?1 OR to_uid = ?1", uid),
+        db("DELETE FROM blocks WHERE uid = ?1 OR blocked = ?1", uid),
+        db("DELETE FROM reports WHERE from_uid = ?1 OR to_uid = ?1", uid),
         db("DELETE FROM challenges WHERE from_uid = ?1 OR to_uid = ?1", uid),
         db("UPDATE devices SET uid = NULL WHERE uid = ?1", uid),
         db("DELETE FROM users WHERE uid = ?1", uid),
@@ -175,7 +177,7 @@ export default {
     if (route === "GET /search") {
       const q = (url.searchParams.get("q") || "").trim().slice(0, 20).replace(/[%_\\]/g, "");
       if (q.length < 2) return reply([]);
-      const found = await db("SELECT uid, name, photo, best FROM users WHERE name LIKE ? AND uid != ? LIMIT 20", q + "%", uid).all();
+      const found = await db("SELECT uid, name, photo, best FROM users WHERE name LIKE ?1 AND uid != ?2 AND uid NOT IN (SELECT blocked FROM blocks WHERE uid = ?2 UNION SELECT uid FROM blocks WHERE blocked = ?2) LIMIT 20", q + "%", uid).all();
       return reply(found.results);
     }
     if (route === "GET /friends") {
@@ -186,9 +188,14 @@ export default {
       return reply(list.results);
     }
 
+    if (route === "GET /blocks") {
+      const list = await db("SELECT u.uid, u.name FROM blocks b JOIN users u ON u.uid = b.blocked WHERE b.uid = ?", uid).all();
+      return reply(list.results);
+    }
+
     if (route === "GET /challenges") {
       // The other player's score stays hidden until you have played
-      const list = await db(`SELECT c.id, c.seed, u.name,
+      const list = await db(`SELECT c.id, c.seed, u.uid, u.name,
           CASE WHEN c.from_uid = ?1 THEN c.from_score ELSE c.to_score END AS mine,
           CASE WHEN c.from_uid = ?1 AND c.from_score IS NOT NULL THEN c.to_score
                WHEN c.to_uid = ?1 AND c.to_score IS NOT NULL THEN c.from_score END AS theirs
@@ -212,6 +219,26 @@ export default {
 
     const other = String(body.uid || "");
     if (!other || other === uid) return reply({ error: "not found" }, 404);
+    if (route === "POST /block") {
+      // Blocking also ends the friendship and removes the shared challenges
+      await env.DB.batch([
+        db("INSERT OR IGNORE INTO blocks (uid, blocked) VALUES (?, ?)", uid, other),
+        db("DELETE FROM friends WHERE (from_uid = ?1 AND to_uid = ?2) OR (from_uid = ?2 AND to_uid = ?1)", uid, other),
+        db("DELETE FROM challenges WHERE (from_uid = ?1 AND to_uid = ?2) OR (from_uid = ?2 AND to_uid = ?1)", uid, other),
+      ]);
+      return reply({ ok: true });
+    }
+    if (route === "POST /unblock") {
+      await db("DELETE FROM blocks WHERE uid = ? AND blocked = ?", uid, other).run();
+      return reply({ ok: true });
+    }
+    if (route === "POST /report") {
+      const target = await db("SELECT name, photo FROM users WHERE uid = ?", other).first();
+      const reason = ["name", "photo", "cheat"].find((r) => r === body.reason);
+      if (!target || !reason) return reply({ error: "not found" }, 404);
+      await db("INSERT OR REPLACE INTO reports (from_uid, to_uid, reason, name, photo) VALUES (?, ?, ?, ?, ?)", uid, other, reason, target.name, target.photo).run();
+      return reply({ ok: true });
+    }
     if (route === "POST /challenges") {
       const friend = await db("SELECT 1 FROM friends WHERE status = 'accepted' AND ((from_uid = ?1 AND to_uid = ?2) OR (from_uid = ?2 AND to_uid = ?1))", uid, other).first();
       if (!friend) return reply({ error: "not friends" }, 403);
@@ -224,6 +251,7 @@ export default {
     if (route === "POST /friends/add") {
       const users = await db("SELECT COUNT(*) AS n FROM users WHERE uid IN (?, ?)", uid, other).first();
       if (users.n !== 2) return reply({ error: "not found" }, 404);
+      if (await db("SELECT 1 FROM blocks WHERE (uid = ?1 AND blocked = ?2) OR (uid = ?2 AND blocked = ?1)", uid, other).first()) return reply({ error: "blocked" }, 403);
       // If they already asked me, adding them accepts the request
       const back = await db("UPDATE friends SET status = 'accepted' WHERE from_uid = ? AND to_uid = ?", other, uid).run();
       if (!back.meta.changes) await db("INSERT OR IGNORE INTO friends (from_uid, to_uid) VALUES (?, ?)", uid, other).run();
