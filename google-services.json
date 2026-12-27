@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "850488046275",
+    "project_id": "block-defff",
+    "storage_bucket": "block-defff.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:850488046275:android:3b30b2da0ffeca155a6876",
+        "android_client_info": {
+          "package_name": "com.vokseltra.game"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "850488046275-j29obrpe0e424c91acc8btl93st6e9q5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBnXS2DEuixeZBEPhoGG4RLLZEHzvSQZ98"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "850488046275-j29obrpe0e424c91acc8btl93st6e9q5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

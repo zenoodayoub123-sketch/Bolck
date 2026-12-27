@@ -454,6 +454,13 @@ func show_screen(which):
 			JavaScriptBridge.eval("window.bv && bv.score && bv.score(%d)" % best, true)
 		elif not OS.has_feature("web") and account_ui.signed():
 			account_ui.sync()
+		# Ask to send notifications once the player has finished a couple of games
+		if OS.has_feature("android"):
+			var games = meta.get_value("m", "games", 0) + 1
+			meta.set_value("m", "games", games)
+			meta.save(META)
+			if games >= 2:
+				OS.request_permission("android.permission.POST_NOTIFICATIONS")
 		var title = "GAME OVER"
 		if level >= 0:
 			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
