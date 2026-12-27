@@ -19,7 +19,26 @@ func _ready():
 	main.account = cfg.get_value("u", "name", "")
 	if signed():
 		sync()
+	register_push()
 	check_update()
+
+# Sends this phone's notification token to the server
+func register_push():
+	if not OS.has_feature("android"):
+		return
+	var push = Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.Push")
+	if push == null:
+		return
+	# Firebase prepares the token in the background
+	for i in 20:
+		var t = push.token()
+		if t is String and t != "":
+			if signed():
+				await api("/device", {"token": t})
+			else:
+				await http(API + "/device/anon", {"token": t})
+			return
+		await get_tree().create_timer(1.0).timeout
 
 func signed():
 	return cfg.get_value("u", "refresh", "") != ""
@@ -143,6 +162,7 @@ func entered(name_now, address):
 	cfg.save(FILE)
 	cache = {}
 	await sync()
+	register_push()
 	open("me")
 
 func leave():
@@ -151,6 +171,7 @@ func leave():
 	token = ""
 	cache = {}
 	main.account = ""
+	register_push()
 	open("me")
 
 func profile():
