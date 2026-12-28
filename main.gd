@@ -140,6 +140,7 @@ var score_label
 var sticker
 var sticker_parts = []
 var sticker_tween
+var cheer_node
 var shown_score = 0
 var best_label
 var energy_label
@@ -178,7 +179,7 @@ const ARABIC = {
 	"BEST": "الأفضل", "BLAST BEST": "أفضل تفجير", "PRISM ENERGY": "طاقة المنشور",
 	"NO MOVES - USE A POWER": "لا حركة متاحة، استخدم قدرة",
 	"HAMMER": "مطرقة", "BOMB": "قنبلة", "LIGHTNING": "برق", "SHUFFLE": "تبديل", "RAINBOW": "قوس قزح",
-	"NICE!": "جيد", "SUPER!": "ممتاز", "AWESOME!": "رائع", "AMAZING!": "مذهل", "UNREAL!": "أسطوري",
+	"COMBO": "كومبو", "NICE!": "جيد", "SUPER!": "ممتاز", "AWESOME!": "رائع", "AMAZING!": "مذهل", "UNREAL!": "أسطوري",
 	"CLASSIC": "كلاسيكي", "BLAST": "تفجير", "ADVENTURE": "مغامرة", "HOME": "الرئيسية", "MAP": "الخريطة",
 	"PAUSED": "إيقاف مؤقت", "RESUME": "متابعة", "RESTART": "إعادة المرحلة", "NEW GAME": "لعبة جديدة",
 	"DONE!": "اكتملت!", "NEXT LEVEL": "المرحلة التالية", "LOCKED": "مقفلة",
@@ -845,12 +846,12 @@ func picture(parent, texture, pos, s):
 func make_sticker():
 	sticker = Control.new()
 	sticker.position = Vector2(440, 90)
-	sticker.size = Vector2(88, 88)
-	sticker.pivot_offset = Vector2(44, 44)
+	sticker.size = Vector2(112, 112)
+	sticker.pivot_offset = Vector2(56, 56)
 	sticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(sticker)
-	var halo = picture(sticker, svg(HALO, 1.0), Vector2(-20, -20), 128)
-	var star = picture(sticker, svg(SPARKY, 1.0), Vector2.ZERO, 88)
+	var halo = picture(sticker, svg(HALO, 1.0), Vector2(-26, -26), 164)
+	var star = picture(sticker, svg(SPARKY, 1.0), Vector2.ZERO, 112)
 	sticker_parts = [halo, star]
 	beat_sticker()
 
@@ -884,7 +885,8 @@ func move_sticker(value):
 	var wide = 40.0 * str(value).length()
 	if font != null:
 		wide = font.get_string_size(str(value), HORIZONTAL_ALIGNMENT_LEFT, -1, 68).x
-	sticker.position.x = minf(360.0 + wide / 2.0 + 18.0, 620.0)
+	sticker.position.x = minf(360.0 + wide / 2.0 + 8.0, 600.0)
+	sticker.position.y = score_label.position.y + score_label.get_minimum_size().y / 2.0 - 56.0
 	if motion_on and value > shown_score:
 		if sticker_tween != null:
 			sticker_tween.kill()
@@ -895,30 +897,83 @@ func move_sticker(value):
 		sticker_tween.tween_property(sticker, "rotation", 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	shown_score = value
 
-# A big sticker with a cheer, shown after a clear
-func cheer(word, gained):
+# Sun rays behind the cheer word
+func rays_svg(color):
+	var body = ""
+	for i in 14:
+		var from = TAU * i / 14.0
+		var to = from + TAU / 30.0
+		body += '<path d="M64 64L%.1f %.1fL%.1f %.1fZ" fill="%s" opacity="0.75"/>' % [64 + 64 * cos(from), 64 + 64 * sin(from), 64 + 64 * cos(to), 64 + 64 * sin(to), color]
+	return body + '<circle cx="64" cy="64" r="26" fill="%s" opacity="0.6"/>' % color
+
+# Big outlined text for the cheer
+func shout(parent, value, y, size, color):
+	var l = label(parent, value, y, size, color)
+	l.add_theme_constant_override("outline_size", 22)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	l.add_theme_constant_override("shadow_offset_y", 10)
+	return l
+
+# The big hit: rays, a word, the points counting up and flying stars.
+# "power" runs from 0 to 4; the stronger the clear, the bigger the show
+func cheer(word, gained, power, combo):
 	if not motion_on:
 		return
+	if is_instance_valid(cheer_node):
+		cheer_node.queue_free()
+	var tints = ["#4cc9f0", "#2ed9a3", "#ffc531", "#ff8a1f", "#ff4d9d"]
+	var tint = Color(tints[power])
 	var holder = Control.new()
-	holder.position = Vector2(0, 420)
-	holder.size = Vector2(720, 280)
-	holder.pivot_offset = Vector2(360, 140)
-	holder.scale = Vector2.ONE * 0.2
+	holder.position = Vector2(0, 340)
+	holder.size = Vector2(720, 400)
+	holder.pivot_offset = Vector2(360, 200)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(holder)
-	for part in [[70.0, 170.0, Color(0.04, 0.06, 0.11, 0.88)], [70.0, 3.0, Color("d9a441")], [237.0, 3.0, Color("d9a441")]]:
-		var band = ColorRect.new()
-		band.position = Vector2(0, part[0])
-		band.size = Vector2(720, part[1])
-		band.color = part[2]
-		holder.add_child(band)
-	label(holder, word, 82, 66, Color("f2d28a"))
-	label(holder, "+" + str(gained), 168, 44, Color("eef3ff"))
-	var t = holder.create_tween()
-	t.tween_property(holder, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.tween_interval(0.45)
-	t.tween_property(holder, "modulate:a", 0.0, 0.25)
-	t.tween_callback(holder.queue_free)
+	cheer_node = holder
+	# A flash over the whole screen for the strong hits
+	if power >= 2:
+		var flash = ColorRect.new()
+		flash.color = Color(tint, 0.45)
+		flash.position = -hud.offset - holder.position
+		flash.size = view_size
+		flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(flash)
+		flash.create_tween().tween_property(flash, "color:a", 0.0, 0.35)
+	var span = 520.0 + 55.0 * power
+	var rays = picture(holder, svg(rays_svg(tints[power]), 3.0), Vector2(360 - span / 2.0, 200 - span / 2.0), span)
+	rays.scale = Vector2.ZERO
+	var spin = rays.create_tween().set_parallel()
+	spin.tween_property(rays, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	spin.tween_property(rays, "rotation", 1.2, 1.5)
+	var title = shout(holder, word, 70, 80 + 9 * power, tint.lightened(0.25))
+	title.pivot_offset = Vector2(360, 60)
+	title.rotation = -0.3
+	title.scale = Vector2.ONE * 2.6
+	var slam = title.create_tween().set_parallel()
+	slam.tween_property(title, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	slam.tween_property(title, "rotation", -0.06, 0.28)
+	var points = shout(holder, "+0", 190, 92 + 10 * power, Color("ffe45c"))
+	points.pivot_offset = Vector2(360, 65)
+	var count = points.create_tween()
+	count.tween_method(func(v): points.text = "+" + str(int(v)), 0.0, float(gained), 0.45)
+	count.tween_property(points, "scale", Vector2.ONE * 1.3, 0.1)
+	count.tween_property(points, "scale", Vector2.ONE, 0.18)
+	if combo > 1:
+		shout(holder, say("COMBO") + " x" + str(combo), 320, 46, Color.WHITE)
+	var stars = 6 + 3 * power
+	for i in stars:
+		var s = randf_range(34.0, 70.0)
+		var star = picture(holder, glyph_textures["STAR"], Vector2(360, 200) - Vector2(s, s) / 2.0, s)
+		var away = Vector2.from_angle(TAU * i / stars + randf_range(-0.3, 0.3)) * randf_range(240.0, 370.0)
+		var fly = star.create_tween().set_parallel()
+		fly.tween_property(star, "position", star.position + away, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		fly.tween_property(star, "rotation", randf_range(-5.0, 5.0), 0.7)
+		fly.tween_property(star, "modulate:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
+	var out = holder.create_tween()
+	out.tween_interval(1.0)
+	out.tween_property(holder, "position:y", 260.0, 0.3)
+	out.parallel().tween_property(holder, "modulate:a", 0.0, 0.3)
+	out.tween_callback(holder.queue_free)
 
 func confetti(amount):
 	if not motion_on:
@@ -1603,9 +1658,9 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 		# The tune climbs with every clear in a row
 		fanfare(523.0 * pow(1.12, mini(logic.combo - 1, 8)), [1.0, 1.25, 1.5, 2.0])
 		var word = say(lines_word[level])
-		if logic.combo > 1:
-			word += "  x" + str(logic.combo)
-		cheer(word, logic.score - before)
+		cheer(word, logic.score - before, level, logic.combo)
+		if level >= 2:
+			tone(110.0, 0.45, 0.4, 0.0, 0.35)
 		shake(0.07 + 0.04 * level)
 		tone(500.0, 0.28, 3.0, 0.0, 0.45)
 		confetti(40 + 20 * level)
@@ -1626,7 +1681,7 @@ func commit(shape_id, at, color, mult = 1, bomb = -1):
 			best = logic.score
 			FileAccess.open(SAVE, FileAccess.WRITE).store_32(best)
 
-const ENGLISH = {"THEME OCEAN": "Ocean", "THEME SUNSET": "Sunset", "SKY NIGHT": "Night", "SKY SEA": "Sea", "SKY FOREST": "Forest", "SKY DUSK": "Dusk", "SKY LAVA": "Lava", "SKY SPACE": "Space", "BOOST ENERGY": "Full energy", "BOOST MOVES": "+5 moves", "BOOST HINT": "Use them from the pause button", "TAB CUBES": "Cubes", "TAB SKIES": "Skies", "TAB BOOSTS": "Boosts", "DAY": "day", "THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
+const ENGLISH = {"COMBO": "Combo", "THEME OCEAN": "Ocean", "THEME SUNSET": "Sunset", "SKY NIGHT": "Night", "SKY SEA": "Sea", "SKY FOREST": "Forest", "SKY DUSK": "Dusk", "SKY LAVA": "Lava", "SKY SPACE": "Space", "BOOST ENERGY": "Full energy", "BOOST MOVES": "+5 moves", "BOOST HINT": "Use them from the pause button", "TAB CUBES": "Cubes", "TAB SKIES": "Skies", "TAB BOOSTS": "Boosts", "DAY": "day", "THEME CLASSIC": "Classic", "THEME CANDY": "Candy", "THEME NEON": "Neon", "THEME ROYAL": "Royal", "COINS WORD": "coins", "DRAG HINT": "Drag a piece onto the board", "CLEAR HINT": "Fill a row or column to clear it", "POWER HINT": "Clears charge your powers"}
 
 func say(text):
 	return ARABIC.get(text, text) if arabic else ENGLISH.get(text, text)
