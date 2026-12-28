@@ -482,11 +482,12 @@ func show_screen(which):
 		if level >= 0:
 			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
 		if level < 0:
-			var gain = int((logic.score - paid) / 500)
+			var step = 500 * logic.boost
+			var gain = int((logic.score - paid) / step)
 			if gain > 0:
-				paid += gain * 500
+				paid += gain * step
 				add_coins(gain)
-			label(menu, "+" + str(paid / 500) + " " + say("COINS WORD"), 725, 30, Color("ffc531"))
+			label(menu, "+" + str(paid / step) + " " + say("COINS WORD"), 725, 30, Color("ffc531"))
 		if not revived:
 			var again = button("", "COIN", "#ffc531", 1060, revive)
 			again.text = say("REVIVE") + "  " + str(REVIVE_COST) + " / " + str(coins())
@@ -847,12 +848,12 @@ func picture(parent, texture, pos, s):
 func make_sticker():
 	sticker = Control.new()
 	sticker.position = Vector2(440, 90)
-	sticker.size = Vector2(112, 112)
-	sticker.pivot_offset = Vector2(56, 56)
+	sticker.size = Vector2(84, 84)
+	sticker.pivot_offset = Vector2(42, 42)
 	sticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(sticker)
-	var halo = picture(sticker, svg(HALO, 1.0), Vector2(-26, -26), 164)
-	var star = picture(sticker, svg(SPARKY, 1.0), Vector2.ZERO, 112)
+	var halo = picture(sticker, svg(HALO, 1.0), Vector2(-20, -20), 124)
+	var star = picture(sticker, svg(SPARKY, 1.0), Vector2.ZERO, 84)
 	sticker_parts = [halo, star]
 	beat_sticker()
 
@@ -881,13 +882,15 @@ func beat_sticker():
 	beat.tween_interval(0.68)
 	halo.set_meta("tweens", [glow, beat])
 
-# Sits just after the number and jumps when it grows
+# The number and the star are centred as one group; the star jumps when it grows
 func move_sticker(value):
 	var wide = 40.0 * str(value).length()
 	if font != null:
 		wide = font.get_string_size(str(value), HORIZONTAL_ALIGNMENT_LEFT, -1, 68).x
-	sticker.position.x = minf(360.0 + wide / 2.0 + 8.0, 600.0)
-	sticker.position.y = score_label.position.y + score_label.get_minimum_size().y / 2.0 - 56.0
+	# 94 is the star plus the gap before it
+	score_label.position.x = -47.0
+	sticker.position.x = 313.0 + wide / 2.0 + 10.0
+	sticker.position.y = score_label.position.y + score_label.get_minimum_size().y / 2.0 - 42.0
 	if motion_on and value > shown_score:
 		if sticker_tween != null:
 			sticker_tween.kill()
@@ -1002,7 +1005,7 @@ func confetti(amount):
 	c.emitting = true
 	get_tree().create_timer(1.6).timeout.connect(c.queue_free)
 
-# Continues the classic game in progress, or starts one
+# Every play starts from zero; only the best score is kept
 func play_classic():
 	play_endless(false)
 
@@ -1010,18 +1013,10 @@ func play_blast():
 	play_endless(true)
 
 func play_endless(blast):
-	var left_duel = duel > 0
 	duel = 0
-	if left_duel or level >= 0 or over or blast != blast_mode:
-		level = -1
-		blast_mode = blast
-		if FileAccess.file_exists(save_path()):
-			continue_game(save_path())
-			return
-		restart()
-	elif logic.score == 0 and FileAccess.file_exists(save_path()):
-		continue_game(save_path())
-		return
+	level = -1
+	blast_mode = blast
+	restart()
 	show_screen("")
 	maybe_tutorial()
 
@@ -1708,6 +1703,7 @@ func label(parent, value, y, size, color = Color.WHITE):
 func restart():
 	logic.reset()
 	start_best = current_best()
+	logic.boost = 3 if level < 0 and duel == 0 else 1
 	revived = false
 	paid = 0
 	earned = 0

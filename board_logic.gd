@@ -11,6 +11,8 @@ const SHAPES = [
 
 var grid = []
 var score = 0
+# Classic and blast multiply every point by this
+var boost = 1
 var combo = 0
 var energy = 0
 var ice = {}
@@ -94,6 +96,7 @@ func fits_anywhere(shape_id):
 
 func place(shape_id, at, color, mult = 1):
 	last_blasts = 0
+	var before = score
 	for c in cells(shape_id):
 		var p = at + c
 		grid[p.y][p.x] = color
@@ -130,6 +133,7 @@ func place(shape_id, at, color, mult = 1):
 		score += mult * (100 * lines * lines + 50 * (combo - 1))
 	else:
 		combo = 0
+	score += (score - before) * (boost - 1)
 
 # Clears a square around "at" (radius 0 = one cell); returns the removed cells
 func blast(at, radius, cost):
@@ -195,7 +199,7 @@ const EASY = [0, 1, 2, 3, 4, 7, 10, 11, 12, 13]
 const HARD_AT = 50000.0
 
 func classic_pieces():
-	var level = clampf((score - 3000) / HARD_AT, 0.0, 1.0)
+	var level = clampf((score / boost - 3000) / HARD_AT, 0.0, 1.0)
 	var board = 0
 	for y in SIZE:
 		for x in SIZE:
