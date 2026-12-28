@@ -14,11 +14,8 @@ env:
   GODOT: "4.4.1"
 
 jobs:
-  web:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Download Godot and templates
@@ -40,8 +37,18 @@ jobs:
           $G --headless --path . --export-release "Web" build/web/index.html
           test -f build/web/index.wasm
           cp privacy.html build/web/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      # GitHub can take a few seconds to list a new artifact
+      - run: sleep 15
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
