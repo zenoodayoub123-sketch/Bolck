@@ -5,6 +5,10 @@ const AuthJS = preload("res://auth_js.gd")
 const Account = preload("res://account.gd")
 const SLOT_Y = 1040.0
 const LIFT = 160.0
+# The dragged piece travels a little farther than the finger
+const DRAG_GAIN = 1.25
+# How near (in cells) a free spot must be for the piece to jump into it
+const SNAP = 0.95
 const RAINBOW_COLOR = 5
 const SAVE = "user://best.save"
 # Coming-soon buttons stay hidden until their features exist
@@ -40,6 +44,9 @@ const GLYPHS = {
 	"SHUFFLE": '<path d="M16 40H40L80 90H94" fill="none" stroke="#1a1247" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 40H40L80 90H94" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 90H40L80 40H94" fill="none" stroke="#1a1247" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 90H40L80 40H94" fill="none" stroke="#62d4ff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M90 20L118 40L90 60Z" fill="#62d4ff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M90 70L118 90L90 110Z" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>',
 	"RAINBOW": '<path d="M18 86A46 46 0 0 1 110 86" fill="none" stroke="#1a1247" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 86A46 46 0 0 1 110 86" fill="none" stroke="#ff4d6d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 86A32 32 0 0 1 96 86" fill="none" stroke="#ffc531" stroke-width="13"/><path d="M45 86A19 19 0 0 1 83 86" fill="none" stroke="#2ed9a3" stroke-width="13"/><circle cx="24" cy="94" r="16" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="44" cy="100" r="13" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="104" cy="94" r="16" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="84" cy="100" r="13" fill="#ffffff" stroke="#1a1247" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>'
 }
+# Halo and smiling star beside the score
+const HALO = '<defs><radialGradient id="g"><stop offset="0" stop-color="#fff3b0" stop-opacity="1"/><stop offset="0.45" stop-color="#ffc531" stop-opacity="0.7"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient></defs><circle cx="64" cy="64" r="64" fill="url(#g)"/>'
+const SPARKY = '<path d="M64 14Q69 14 72 20L83 43L108 46Q118 49 111 57L93 75L98 101Q99 112 88 108L64 96L40 108Q29 112 30 101L35 75L17 57Q10 49 20 46L45 43L56 20Q59 14 64 14Z" fill="#ffc531" stroke="#1a1247" stroke-width="7" stroke-linejoin="round"/><path d="M42 52Q52 48 57 36" fill="none" stroke="#fff3b0" stroke-width="7" stroke-linecap="round"/><ellipse cx="52" cy="65" rx="5" ry="8" fill="#1a1247"/><ellipse cx="76" cy="65" rx="5" ry="8" fill="#1a1247"/><circle cx="54" cy="62" r="2" fill="#fff"/><circle cx="78" cy="62" r="2" fill="#fff"/><path d="M52 79Q64 92 76 79Z" fill="#ff4d6d" stroke="#1a1247" stroke-width="5" stroke-linejoin="round"/><circle cx="41" cy="77" r="5" fill="#ff6f8a"/><circle cx="87" cy="77" r="5" fill="#ff6f8a"/><path d="M108 10L112 22L124 26L112 30L108 42L104 30L92 26L104 22Z" fill="#fff"/><path d="M18 86L21 94L29 97L21 100L18 108L15 100L7 97L15 94Z" fill="#62d4ff"/>'
 # Face and lip colour of each ability button
 const BUTTON_COLORS = [["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"], ["#6c4dff", "#4a32c2"]]
 # Cube themes sold in the shop; the sixth colour is the rainbow cube
@@ -108,6 +115,7 @@ var shake_tween
 var ghost_node
 var ghost_cell
 var pointer = Vector2.ZERO
+var drag_from = Vector2.ZERO
 var best = 0
 var over = false
 
@@ -129,6 +137,10 @@ var energy_fill
 var ability_icons = []
 var materials = {}
 var score_label
+var sticker
+var sticker_parts = []
+var sticker_tween
+var shown_score = 0
 var best_label
 var energy_label
 var buttons = []
@@ -159,7 +171,7 @@ const ARABIC = {
 	"THEME CLASSIC": "الكلاسيكي", "THEME CANDY": "الحلوى", "THEME NEON": "النيون", "THEME ROYAL": "الملكي",
 	"USE": "استخدم", "IN USE": "مستخدم", "REVIVE": "أكمل اللعب", "COINS WORD": "عملة", "GOT IT": "يلا نلعب",
 	"DRAG HINT": "اسحب القطعة إلى اللوحة", "CLEAR HINT": "املأ صفًا أو عمودًا ليختفي", "POWER HINT": "المسح يشحن طاقة القدرات",
-	"GOALS": "المهام والإنجازات", "COINS": "رصيدك", "DAILY GIFT": "مكافأة اليوم", "PLACE 30": "ضع 30 قطعة اليوم", "CLEAR 10": "امسح 10 صفوف اليوم", "CLEAR 100": "امسح 100 صف", "SCORE 1000": "حقق 1000 نقطة", "FINISH 10": "أنهِ 10 مراحل",
+	"GOALS": "المهام والإنجازات", "COINS": "رصيدك", "DAILY GIFT": "مكافأة اليوم", "PLACE 30": "ضع 30 قطعة اليوم", "CLEAR 10": "امسح 10 صفوف اليوم", "CLEAR 100": "امسح 100 صف", "SCORE 10000": "حقق 10000 نقطة", "FINISH 10": "أنهِ 10 مراحل",
 	"PLAY NOW": "العب الآن", "CHALLENGE": "تحدي الأصدقاء", "FIND FRIENDS": "ابحث عن أصدقاء", "REWARDS": "المكافآت", "TASKS": "المهام", "LEADERS": "المتصدرين", "FRIENDS": "الأصدقاء", "SHOP": "المتجر", "AWARDS": "الإنجازات", "MAIN": "الرئيسية", "EVENTS": "الأحداث", "PROFILE": "ملفي", "GUEST": "ضيف - سجّل الدخول", "SOON": "قريبًا", "RECORDS": "سجلاتك", "HIGH SCORE": "أعلى نتيجة", "SIGN IN": "سجّل الدخول", "NEEDS ACCOUNT": "هذه الميزة تحتاج حسابًا", "GUEST PLAY": "تابع اللعب كضيف", "CHOOSE": "اختر النمط", "GOOGLE SOON": "غوغل (قريبًا)", "EMAIL SOON": "الإيميل (قريبًا)", "FACEBOOK SOON": "فيسبوك (قريبًا)",
 	"CONTINUE": "إكمال اللعب", "SETTINGS": "الإعدادات",
 	"PREV": "السابق", "NEXT": "التالي", "MY LEVEL": "مرحلتي",
@@ -237,6 +249,7 @@ func _ready():
 	var title_label = label(hud, "VOKSELTRA", 24, 58, Color("ffc531"))
 	score_label = label(hud, "", 92, 68)
 	best_label = label(hud, "", 178, 28, Color("b9c2ff"))
+	make_sticker()
 	energy_bar = square(hud, Vector2(58, 1117), Vector2(604, 38), Color("1a1247"), 19)
 	energy_fill = square(hud, Vector2(64, 1123), Vector2(26, 26), Color("2f8cff"), 13)
 	energy_label = label(hud, "", 1119, 22)
@@ -248,7 +261,7 @@ func _ready():
 		b.size = Vector2(144, 30)
 		buttons.append(b)
 	var pause_icon = picture(hud, svg(button_body("#8b5cf6", "#4f2bab", GLYPHS["PAUSE"]), 1.0), Vector2(28, 92), 84)
-	for node in [title_label, score_label, best_label, pause_icon]:
+	for node in [title_label, score_label, best_label, pause_icon, sticker]:
 		hud_top.append([node, node.position.y])
 	for node in [energy_bar, energy_fill, energy_label] + ability_icons + buttons:
 		hud_bottom.append([node, node.position.y])
@@ -467,11 +480,11 @@ func show_screen(which):
 		if level >= 0:
 			title = "OUT OF MOVES" if moves <= 0 else "NO MOVES"
 		if level < 0:
-			var gain = int((logic.score - paid) / 50)
+			var gain = int((logic.score - paid) / 500)
 			if gain > 0:
-				paid += gain * 50
+				paid += gain * 500
 				add_coins(gain)
-			label(menu, "+" + str(paid / 50) + " " + say("COINS WORD"), 725, 30, Color("ffc531"))
+			label(menu, "+" + str(paid / 500) + " " + say("COINS WORD"), 725, 30, Color("ffc531"))
 		if not revived:
 			var again = button("", "COIN", "#ffc531", 1060, revive)
 			again.text = say("REVIVE") + "  " + str(REVIVE_COST) + " / " + str(coins())
@@ -656,20 +669,37 @@ func take_news(news):
 		start_duel(int(play.id), int(play.seed))
 
 func start_duel(id, seed_value):
-	# Already played on this phone: send the score again instead of replaying
-	if meta.has_section_key("duel", str(id)):
-		send_duel(id, meta.get_value("duel", str(id)))
-		return
 	level = -1
 	blast_mode = false
 	duel = id
 	duel_seed = seed_value
-	if FileAccess.file_exists(save_path()):
-		continue_game(save_path())
+	# This account already played it: send the score again, over an empty board
+	if meta.has_section_key("duel", duel_key()):
+		var done = meta.get_value("duel", duel_key())
+		send_duel(id, done)
+		logic.reset()
+		logic.score = done
+		pieces = [null, null, null]
+		moves = 0
+		over = true
+		drag = -1
+		mode = -1
+		screen = "over"
+		refresh()
+		show_screen("over")
+		return
+	if FileAccess.file_exists(save_path()) and continue_game(save_path()):
 		return
 	restart()
 	show_screen("")
 	maybe_tutorial()
+
+# Two accounts on one phone must never share a challenge game
+func owner_key():
+	return account.md5_text().left(8)
+
+func duel_key():
+	return "%s_%d_%d" % [owner_key(), duel, duel_seed]
 
 # The same seed and turn always give the same three pieces
 func duel_pieces():
@@ -811,6 +841,60 @@ func picture(parent, texture, pos, s):
 	parent.add_child(t)
 	return t
 
+# A star that glows and beats beside the score
+func make_sticker():
+	sticker = Control.new()
+	sticker.position = Vector2(440, 90)
+	sticker.size = Vector2(88, 88)
+	sticker.pivot_offset = Vector2(44, 44)
+	sticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(sticker)
+	var halo = picture(sticker, svg(HALO, 1.0), Vector2(-20, -20), 128)
+	var star = picture(sticker, svg(SPARKY, 1.0), Vector2.ZERO, 88)
+	sticker_parts = [halo, star]
+	beat_sticker()
+
+# Restarted when the motion setting changes
+func beat_sticker():
+	for t in sticker_parts[0].get_meta("tweens", []):
+		t.kill()
+	var halo = sticker_parts[0]
+	var star = sticker_parts[1]
+	halo.scale = Vector2.ONE
+	halo.modulate.a = 0.8
+	star.scale = Vector2.ONE
+	star.rotation = 0.0
+	if not motion_on:
+		halo.set_meta("tweens", [])
+		return
+	var glow = halo.create_tween().set_loops()
+	glow.tween_property(halo, "scale", Vector2.ONE * 1.18, 0.6).set_trans(Tween.TRANS_SINE)
+	glow.parallel().tween_property(halo, "modulate:a", 1.0, 0.6)
+	glow.tween_property(halo, "scale", Vector2.ONE * 0.85, 0.6).set_trans(Tween.TRANS_SINE)
+	glow.parallel().tween_property(halo, "modulate:a", 0.45, 0.6)
+	# A double beat, like a heart
+	var beat = star.create_tween().set_loops()
+	for size in [1.14, 1.0, 1.1, 1.0]:
+		beat.tween_property(star, "scale", Vector2.ONE * size, 0.13).set_trans(Tween.TRANS_SINE)
+	beat.tween_interval(0.68)
+	halo.set_meta("tweens", [glow, beat])
+
+# Sits just after the number and jumps when it grows
+func move_sticker(value):
+	var wide = 40.0 * str(value).length()
+	if font != null:
+		wide = font.get_string_size(str(value), HORIZONTAL_ALIGNMENT_LEFT, -1, 68).x
+	sticker.position.x = minf(360.0 + wide / 2.0 + 18.0, 620.0)
+	if motion_on and value > shown_score:
+		if sticker_tween != null:
+			sticker_tween.kill()
+		sticker.scale = Vector2.ONE * 1.5
+		sticker.rotation = -0.5
+		sticker_tween = sticker.create_tween().set_parallel()
+		sticker_tween.tween_property(sticker, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		sticker_tween.tween_property(sticker, "rotation", 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	shown_score = value
+
 # A big sticker with a cheer, shown after a clear
 func cheer(word, gained):
 	if not motion_on:
@@ -906,8 +990,8 @@ func make_level(i):
 		var lines = 4 + mini(i, 4) + int(14 * d) + extra
 		return {"moves": int(lines * (3.8 - 0.4 * d)) + 8, "lines": lines}
 	if kind == 1:
-		var score = 150 + int(750 * d) + 25 * extra
-		return {"moves": int(score / (6.0 + 0.8 * d)) + 9, "score": score}
+		var score = 1500 + int(7500 * d) + 250 * extra
+		return {"moves": int(score / (60.0 + 8.0 * d)) + 9, "score": score}
 	var count = 4 + int(4 * d) + extra
 	var cells = []
 	for k in 64:
@@ -1014,7 +1098,7 @@ func current_best():
 # Each mode keeps its own game in progress
 func save_path():
 	if duel > 0:
-		return "user://duel_%d.save" % duel
+		return "user://duel_%s.save" % duel_key()
 	if level >= 0:
 		return "user://game_level.save"
 	return "user://game_blast.save" if blast_mode else "user://game.save"
@@ -1034,15 +1118,20 @@ func save_game():
 	meta.save(META)
 	var f = FileAccess.open(save_path(), FileAccess.WRITE)
 	if f != null:
-		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "revived": revived, "paid": paid, "duel": duel, "duel_seed": duel_seed, "duel_turn": duel_turn, "logic": state})
+		f.store_var({"level": level, "blast": blast_mode, "moves": moves, "pieces": pieces, "start_best": start_best, "revived": revived, "paid": paid, "duel": duel, "duel_seed": duel_seed, "duel_turn": duel_turn, "owner": owner_key(), "x10": true, "logic": state})
 
 func continue_game(path = ""):
 	var f = FileAccess.open(last_path() if path == "" else path, FileAccess.READ)
 	if f == null:
-		return
+		return false
 	var d = f.get_var()
 	if not d is Dictionary:
-		return
+		return false
+	# A challenge saved by another account is not ours to continue
+	if d.get("duel", 0) > 0 and d.get("owner", "") != owner_key():
+		meta.set_value("m", "last", "user://game.save")
+		show_screen("home")
+		return false
 	level = d.level
 	blast_mode = d.blast
 	duel = d.get("duel", 0)
@@ -1056,9 +1145,14 @@ func continue_game(path = ""):
 	start_best = d.start_best
 	revived = d.get("revived", false)
 	paid = d.get("paid", 0)
+	# Games saved before scores grew tenfold
+	if not d.has("x10"):
+		logic.score *= 10
+		paid *= 10
 	show_screen("")
 	refresh()
 	maybe_tutorial()
+	return true
 
 func paint(b, color):
 	apply_style(b, Color(color), Color(color).lightened(0.35))
@@ -1151,14 +1245,14 @@ func open_account(view = "me"):
 		account_ui.open(view)
 
 func check_account():
-	var news = JavaScriptBridge.eval("window.bv && bv.take ? bv.take() : ''", true)
-	if news is String and news != "":
-		take_news(JSON.parse_string(news))
 	var value = JavaScriptBridge.eval("window.bv ? bv.name() : ''", true)
 	if value is String and value != account:
 		account = value
 		if screen == "home":
 			show_screen("home")
+	var news = JavaScriptBridge.eval("window.bv && bv.take ? bv.take() : ''", true)
+	if news is String and news != "":
+		take_news(JSON.parse_string(news))
 
 # Tajawal is downloaded once per visit; font.ttf stays as the fallback
 func load_font():
@@ -1246,7 +1340,7 @@ func goals_screen():
 		["pieces", "PLACE 30", meta.get_value("m", "pieces", 0) if fresh else 0, 30, 150, true],
 		["lines", "CLEAR 10", meta.get_value("m", "lines", 0) if fresh else 0, 10, 150, true],
 		["total", "CLEAR 100", meta.get_value("m", "total", 0), 100, 500, false],
-		["score", "SCORE 1000", best, 1000, 300, false],
+		["score", "SCORE 10000", best, 10000, 300, false],
 		["level", "FINISH 10", unlocked, 10, 500, false]]
 	label(menu, "GOALS", 80, 48)
 	label(menu, say("COINS") + ": " + str(meta.get_value("m", "coins", 0)), 170, 30, Color("f2d28a"))
@@ -1254,7 +1348,7 @@ func goals_screen():
 		var r = rows[i]
 		var taken = meta.get_value("claimed", r[0], "")
 		var done = taken == today if r[5] else taken != ""
-		var english = {"DAILY GIFT": "Daily gift", "PLACE 30": "Place 30 pieces today", "CLEAR 10": "Clear 10 lines today", "CLEAR 100": "Clear 100 lines", "SCORE 1000": "Score 1000 points", "FINISH 10": "Finish 10 levels"}
+		var english = {"DAILY GIFT": "Daily gift", "PLACE 30": "Place 30 pieces today", "CLEAR 10": "Clear 10 lines today", "CLEAR 100": "Clear 100 lines", "SCORE 10000": "Score 10000 points", "FINISH 10": "Finish 10 levels"}
 		var title = say(r[1]) if arabic else english[r[1]]
 		if r[0] == "gift":
 			title += " - " + say("DAY") + " " + str(streak_day())
@@ -1333,6 +1427,7 @@ func press_toggle(i):
 	cfg.set_value("game", "arabic", arabic)
 	cfg.save(SETTINGS)
 	background.set_shader_parameter("speed", 1.0 if motion_on else 0.0)
+	beat_sticker()
 	update_music()
 	refresh()
 	show_screen(screen)
@@ -1402,7 +1497,7 @@ func check_over():
 	if duel > 0:
 		over = moves <= 0 or not any_piece_fits()
 		if over:
-			meta.set_value("duel", str(duel), logic.score)
+			meta.set_value("duel", duel_key(), logic.score)
 			meta.save(META)
 			send_duel(duel, logic.score)
 		return
@@ -1615,17 +1710,38 @@ func extent(shape_id):
 
 func drag_corner(shape_id):
 	var e = extent(shape_id)
-	return to_world(pointer - Vector2(0, LIFT)) - Vector3(e.x, 0, e.y) / 2.0
+	return to_world(drag_from + (pointer - drag_from) * DRAG_GAIN - Vector2(0, LIFT)) - Vector3(e.x, 0, e.y) / 2.0
 
+# The cell under the piece, or else the nearest free spot close to it
 func target_cell(shape_id):
 	var p = drag_corner(shape_id)
-	return Vector2i(Vector2(p.x, p.z).round())
+	var at = Vector2(p.x, p.z)
+	var best_cell = Vector2i(at.round())
+	if logic.can_place(shape_id, best_cell):
+		return best_cell
+	var near = SNAP
+	# Stay on the spot already shown, so lifting the finger does not lose it
+	if ghost_cell != null and logic.can_place(shape_id, ghost_cell) and at.distance_to(Vector2(ghost_cell)) < SNAP:
+		return ghost_cell
+	var middle = best_cell
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			var c = middle + Vector2i(x, y)
+			var far = at.distance_to(Vector2(c))
+			if far < near and logic.can_place(shape_id, c):
+				near = far
+				best_cell = c
+	return best_cell
 
 # Follows the finger; the landing shadow is rebuilt only when the cell changes
 func move_drag():
 	var p = pieces[drag]
-	drag_node.position = drag_corner(p.shape)
+	var corner = drag_corner(p.shape)
 	var at = target_cell(p.shape)
+	drag_node.position = corner
+	# A magnet pull towards the spot it will land on
+	if logic.can_place(p.shape, at):
+		drag_node.position = corner.lerp(Vector3(at.x, corner.y, at.y), 0.5)
 	if at == ghost_cell:
 		return
 	ghost_cell = at
@@ -1711,6 +1827,7 @@ func refresh():
 	if level >= 0:
 		shown = total_score + (logic.score if level >= unlocked else 0)
 	score_label.text = str(shown)
+	move_sticker(shown)
 	best_label.text = say("BLAST BEST" if blast_mode else "BEST") + " " + str(current_best())
 	if level >= 0:
 		best_label.text = say("LEVEL") + " " + str(level + 1) + " | " + say("MOVES") + " " + str(moves) + " | " + goal_text()
@@ -1781,6 +1898,7 @@ func _input(event):
 				var i = clampi(int(p.x / 240.0), 0, 2)
 				if pieces[i] != null:
 					drag = i
+					drag_from = pointer
 					mode = -1
 		elif drag >= 0:
 			drop()

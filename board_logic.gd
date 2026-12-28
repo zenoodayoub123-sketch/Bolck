@@ -97,7 +97,7 @@ func place(shape_id, at, color, mult = 1):
 	for c in cells(shape_id):
 		var p = at + c
 		grid[p.y][p.x] = color
-	score += cells(shape_id).size()
+	score += 10 * cells(shape_id).size()
 	energy = mini(energy + 2, 100)
 	var rows = []
 	var cols = []
@@ -122,12 +122,12 @@ func place(shape_id, at, color, mult = 1):
 		hit(p, {})
 	var lines = rows.size() + cols.size()
 	last_lines = lines
-	score += 20 * last_blasts
+	score += 200 * last_blasts
 	lines_cleared += lines
 	if lines > 0:
 		combo += 1
 		energy = mini(energy + 20 * lines, 100)
-		score += mult * (10 * lines * lines + 5 * (combo - 1))
+		score += mult * (100 * lines * lines + 50 * (combo - 1))
 	else:
 		combo = 0
 
@@ -192,10 +192,10 @@ func new_pieces():
 # Classic mode: very easy at first, harder as the score grows.
 # Every new set of three can be placed completely (in the right order).
 const EASY = [0, 1, 2, 3, 4, 7, 10, 11, 12, 13]
-const HARD_AT = 5000.0
+const HARD_AT = 50000.0
 
 func classic_pieces():
-	var level = clampf((score - 300) / HARD_AT, 0.0, 1.0)
+	var level = clampf((score - 3000) / HARD_AT, 0.0, 1.0)
 	var board = 0
 	for y in SIZE:
 		for x in SIZE:
