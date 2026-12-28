@@ -150,6 +150,7 @@ var sound_on = true
 var music_on = true
 var motion_on = true
 var music = AudioStreamPlayer.new()
+var tones = {}
 var music_task = 0
 var menu = CanvasLayer.new()
 var meta = ConfigFile.new()
@@ -2036,6 +2037,18 @@ func tone(freq, seconds, slide = 1.0, delay = 0.0, noise = 0.0):
 	if delay > 0.0:
 		get_tree().create_timer(delay).timeout.connect(tone.bind(freq, seconds, slide, 0.0, noise))
 		return
+	# Each sound is built once and reused, so memory does not grow while playing
+	var key = [freq, seconds, slide, noise]
+	if not tones.has(key):
+		tones[key] = make_tone(freq, seconds, slide, noise)
+	var wav = tones[key]
+	var player = AudioStreamPlayer.new()
+	player.stream = wav
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
+
+func make_tone(freq, seconds, slide, noise):
 	var rate = 22050
 	var count = int(rate * seconds)
 	var data = PackedByteArray()
@@ -2051,8 +2064,4 @@ func tone(freq, seconds, slide = 1.0, delay = 0.0, noise = 0.0):
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = rate
 	wav.data = data
-	var player = AudioStreamPlayer.new()
-	player.stream = wav
-	add_child(player)
-	player.finished.connect(player.queue_free)
-	player.play()
+	return wav
