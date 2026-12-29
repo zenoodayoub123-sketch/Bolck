@@ -131,7 +131,6 @@ var hud_bottom = []
 var stage = Node3D.new()
 var box = BoxMesh.new()
 var quad = PlaneMesh.new()
-var tile_texture
 var tile_materials = {}
 var logo_texture
 var glyph_textures = {}
@@ -1756,12 +1755,9 @@ func cube(pos, s, color, parent = null):
 
 # A flat tile with a painted bevel, for the 2D look
 func tile(parent, pos, size, color):
-	if tile_texture == null:
-		tile_texture = make_tile_texture()
 	if not tile_materials.has(color):
 		var m = StandardMaterial3D.new()
-		m.albedo_color = color.lightened(0.12)
-		m.albedo_texture = tile_texture
+		m.albedo_texture = make_tile_texture(color)
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		tile_materials[color] = m
@@ -1774,26 +1770,39 @@ func tile(parent, pos, size, color):
 	parent.add_child(node)
 	return node
 
-# Grey levels only: the cube colour tints it. Light from the top, dark underneath
-func make_tile_texture():
+# A carved stone tile: chiselled bevels, grain and small pits, matte finish
+func make_tile_texture(color):
 	const N = 128
-	const EDGE = 17
-	const ROUND = 16.0
+	const EDGE = 18.0
+	const ROUND = 9.0
 	var image = Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var rough = FastNoiseLite.new()
+	rough.seed = 7
+	rough.frequency = 0.035
+	var grain = FastNoiseLite.new()
+	grain.seed = 21
+	grain.frequency = 0.22
 	for y in N:
 		for x in N:
-			var near = Vector2(clampf(x + 0.5, ROUND, N - ROUND), clampf(y + 0.5, ROUND, N - ROUND))
-			if Vector2(x + 0.5, y + 0.5).distance_to(near) > ROUND:
+			var at = Vector2(x + 0.5, y + 0.5)
+			var near = Vector2(clampf(at.x, ROUND, N - ROUND), clampf(at.y, ROUND, N - ROUND))
+			if at.distance_to(near) > ROUND:
 				image.set_pixel(x, y, Color(0, 0, 0, 0))
 				continue
-			var sides = [y, x, N - 1 - x, N - 1 - y]
+			var big = rough.get_noise_2d(x, y)
+			var fine = grain.get_noise_2d(x, y)
+			var sides = [at.y, at.x, N - at.x, N - at.y]
 			var least = sides.min()
-			var v = lerpf(0.9, 0.8, float(y) / N)
-			if least < EDGE:
-				v = [1.0, 0.92, 0.68, 0.52][sides.find(least)]
-			elif y < EDGE + 9 and x > EDGE + 7 and x < N - EDGE - 7 and y > EDGE + 3:
-				v = 0.99
-			image.set_pixel(x, y, Color(v, v, v, 1.0))
+			var paint = color
+			var shade = big * 0.22 + fine * 0.16
+			# The noise makes the bevel line uneven, like a chipped edge
+			if least < EDGE + big * 7.0:
+				shade += [0.3, 0.14, -0.2, -0.38][sides.find(least)]
+			if fine < -0.45:
+				shade -= 0.18
+			paint = paint.lightened(shade) if shade > 0.0 else paint.darkened(-shade)
+			paint.a = color.a
+			image.set_pixel(x, y, paint)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
