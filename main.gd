@@ -110,6 +110,8 @@ var energy_bar
 var shop_tab = 0
 const DUEL_PIECES = 45
 const DUEL_PRIZE = 100
+# Width of the world seen across a 720px screen; bigger means a smaller board
+const BOARD_ZOOM = 9.4
 const SITE = "https://blockverse-server.zenoodayoub123.workers.dev"
 var shake_tween
 var ghost_node
@@ -128,6 +130,9 @@ var hud_top = []
 var hud_bottom = []
 var stage = Node3D.new()
 var box = BoxMesh.new()
+var quad = PlaneMesh.new()
+var tile_texture
+var tile_materials = {}
 var logo_texture
 var glyph_textures = {}
 var button_textures = []
@@ -225,14 +230,14 @@ func _ready():
 	var sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.light_energy = 0.65
-	sun.shadow_enabled = true
+	sun.shadow_enabled = false
 	add_child(sun)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.size = 9.0
-	var angle = deg_to_rad(65)
+	camera.size = BOARD_ZOOM
+	var angle = deg_to_rad(90)
 	camera.position = Vector3(4, 0, 5.38) + Vector3(0, sin(angle), cos(angle)) * 20
-	camera.rotation_degrees.x = -65
+	camera.rotation_degrees.x = -90
 	add_child(camera)
 	add_child(stage)
 	make_textures()
@@ -305,7 +310,7 @@ func layout():
 		if window.y > 0:
 			safe_top = DisplayServer.get_display_safe_area().position.y * view_size.y / window.y
 	# The board stays in the middle and keeps its size on wide screens
-	camera.size = 9.0 * view_size.x / 720.0
+	camera.size = BOARD_ZOOM * view_size.x / 720.0
 	hud.offset = extra / 2.0
 	menu.offset = extra / 2.0
 	var top_shift = top_offset()
@@ -1727,7 +1732,7 @@ func material(color):
 	if not materials.has(color):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = color
-		m.roughness = 0.35
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		if color.a < 1.0:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		materials[color] = m
@@ -1746,9 +1751,51 @@ func cube(pos, s, color, parent = null):
 	var holder = Node3D.new()
 	holder.position = pos
 	(stage if parent == null else parent).add_child(holder)
-	block(holder, Vector3(0, 0.25, 0) * s, Vector3(0.92, 0.5, 0.92) * s, color)
-	block(holder, Vector3(0, 0.55, 0) * s, Vector3(0.74, 0.1, 0.74) * s, color.lightened(0.18))
+	tile(holder, Vector3(0, 0.5 * s, 0), 0.94 * s, color)
 	return holder
+
+# A flat tile with a painted bevel, for the 2D look
+func tile(parent, pos, size, color):
+	if tile_texture == null:
+		tile_texture = make_tile_texture()
+	if not tile_materials.has(color):
+		var m = StandardMaterial3D.new()
+		m.albedo_color = color.lightened(0.12)
+		m.albedo_texture = tile_texture
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		tile_materials[color] = m
+	var node = MeshInstance3D.new()
+	quad.size = Vector2.ONE
+	node.mesh = quad
+	node.material_override = tile_materials[color]
+	node.scale = Vector3(size, 1.0, size)
+	node.position = pos
+	parent.add_child(node)
+	return node
+
+# Grey levels only: the cube colour tints it. Light from the top, dark underneath
+func make_tile_texture():
+	const N = 128
+	const EDGE = 17
+	const ROUND = 16.0
+	var image = Image.create(N, N, false, Image.FORMAT_RGBA8)
+	for y in N:
+		for x in N:
+			var near = Vector2(clampf(x + 0.5, ROUND, N - ROUND), clampf(y + 0.5, ROUND, N - ROUND))
+			if Vector2(x + 0.5, y + 0.5).distance_to(near) > ROUND:
+				image.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var sides = [y, x, N - 1 - x, N - 1 - y]
+			var least = sides.min()
+			var v = lerpf(0.9, 0.8, float(y) / N)
+			if least < EDGE:
+				v = [1.0, 0.92, 0.68, 0.52][sides.find(least)]
+			elif y < EDGE + 9 and x > EDGE + 7 and x < N - EDGE - 7 and y > EDGE + 3:
+				v = 0.99
+			image.set_pixel(x, y, Color(v, v, v, 1.0))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 # Screen point to a point on a horizontal plane (0 = board, 0.6 = top of a cube)
 func to_world(screen, height = 0.0):
@@ -1834,7 +1881,7 @@ func refresh():
 	block(stage, Vector3(4, -0.2, 4), Vector3(8.24, 0.2, 8.24), Color("1a1247"))
 	for y in logic.SIZE:
 		for x in logic.SIZE:
-			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("33307a"))
+			block(stage, Vector3(x + 0.5, -0.1, y + 0.5), Vector3(0.94, 0.2, 0.94), Color("262366"))
 			if logic.grid[y][x] != -1:
 				var holder = cube(Vector3(x + 0.5, 0, y + 0.5), 1.0, colors[logic.grid[y][x]])
 				if motion_on and popping.has(Vector2i(x, y)):
@@ -1846,7 +1893,7 @@ func refresh():
 					var shell = block(holder, Vector3(0, 0.36, 0), Vector3(1.0, 0.76, 1.0), Color(0.82, 0.95, 1.0, 0.6))
 				if logic.crystals.has(Vector2i(x, y)):
 					var gem = block(holder, Vector3(0, 0.9, 0), Vector3.ONE * 0.34, Color("7df9ff"))
-					gem.rotation_degrees = Vector3(35, 45, 0)
+					gem.rotation_degrees = Vector3(0, 45, 0)
 	popping.clear()
 	for i in 3:
 		var p = pieces[i]
