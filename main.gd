@@ -1750,11 +1750,11 @@ func cube(pos, s, color, parent = null):
 	var holder = Node3D.new()
 	holder.position = pos
 	(stage if parent == null else parent).add_child(holder)
-	tile(holder, Vector3(0, 0.5 * s, 0), 0.94 * s, color)
+	stone_face(holder, Vector3(0, 0.5 * s, 0), 0.94 * s, color)
 	return holder
 
 # A flat tile with a painted bevel, for the 2D look
-func tile(parent, pos, size, color):
+func stone_face(parent, pos, size, color):
 	if not tile_materials.has(color):
 		var m = StandardMaterial3D.new()
 		m.albedo_texture = make_tile_texture(color)
